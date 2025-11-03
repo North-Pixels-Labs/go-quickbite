@@ -51,9 +51,13 @@ type SMSConfig struct {
 }
 
 type EmailConfig struct {
-	From        string
-	Provider    string
-	SendGridKey string
+	From         string
+	Provider     string
+	SendGridKey  string
+	SMTPHost     string
+	SMTPPort     string
+	SMTPUsername string
+	SMTPPassword string
 }
 
 type PaystackConfig struct {
@@ -109,9 +113,13 @@ func Load() (*Config, error) {
 			SenderID: getEnv("SMS_SENDER_ID", "QuickBite"),
 		},
 		Email: EmailConfig{
-			From:        getEnv("EMAIL_FROM", "noreply@quickbite.com"),
-			Provider:    getEnv("EMAIL_PROVIDER", "sendgrid"),
-			SendGridKey: getEnv("SENDGRID_API_KEY", ""),
+			From:         getEnv("EMAIL_FROM", "noreply@quickbite.com"),
+			Provider:     getEnv("EMAIL_PROVIDER", "smtp"),
+			SendGridKey:  getEnv("SENDGRID_API_KEY", ""),
+			SMTPHost:     getEnv("SMTP_HOST", "smtp.gmail.com"),
+			SMTPPort:     getEnv("SMTP_PORT", "587"),
+			SMTPUsername: getEnv("SMTP_USERNAME", ""),
+			SMTPPassword: getEnv("SMTP_PASSWORD", ""),
 		},
 		Paystack: PaystackConfig{
 			SecretKey: getEnv("PAYSTACK_SECRET_KEY", ""),

@@ -48,12 +48,30 @@ cp .env.example .env
 # Edit .env with your configuration
 ```
 
-4. Create PostgreSQL database
+4. Configure email provider (choose one):
+
+**Option A: SMTP (Gmail - Recommended for Development)**
+```env
+EMAIL_PROVIDER=smtp
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USERNAME=your-email@gmail.com
+SMTP_PASSWORD=your-app-password
+```
+See [Email Setup Guide](docs/email-setup-guide.md) for detailed instructions.
+
+**Option B: SendGrid (Recommended for Production)**
+```env
+EMAIL_PROVIDER=sendgrid
+SENDGRID_API_KEY=your-sendgrid-api-key
+```
+
+5. Create PostgreSQL database
 ```bash
 createdb quickbite_db
 ```
 
-5. Run the application
+6. Run the application
 ```bash
 go run cmd/main.go
 ```
