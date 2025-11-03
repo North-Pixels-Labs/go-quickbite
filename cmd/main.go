@@ -35,18 +35,20 @@ func main() {
 	// Initialize repositories
 	userRepo := repositories.NewUserRepository(database.DB)
 	verifyRepo := repositories.NewVerificationRepository(database.DB)
+	refreshTokenRepo := repositories.NewRefreshTokenRepository(database.DB)
+	blacklistRepo := repositories.NewTokenBlacklistRepository(database.DB)
 
 	// Initialize services
 	jwtService := auth.NewJWTService(cfg)
 	smsService := notification.NewSMSService(cfg)
 	emailService := notification.NewEmailService(cfg)
-	authService := auth.NewAuthService(cfg, userRepo, verifyRepo, jwtService, smsService, emailService)
+	authService := auth.NewAuthService(cfg, userRepo, verifyRepo, refreshTokenRepo, blacklistRepo, jwtService, smsService, emailService)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authService)
 
 	// Initialize middleware
-	authMiddleware := middleware.NewAuthMiddleware(jwtService)
+	authMiddleware := middleware.NewAuthMiddleware(jwtService, authService)
 
 	// Set Gin mode
 	if cfg.Server.Env == "production" {

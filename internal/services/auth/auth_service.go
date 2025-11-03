@@ -11,6 +11,7 @@ import (
 	"github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
 	"github.com/North-Pixels-Labs/quick-bite/internal/services/notification"
 	"github.com/North-Pixels-Labs/quick-bite/internal/utils"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -24,29 +25,35 @@ var (
 )
 
 type AuthService struct {
-	cfg          *config.Config
-	userRepo     *repositories.UserRepository
-	verifyRepo   *repositories.VerificationRepository
-	jwtService   *JWTService
-	smsService   *notification.SMSService
-	emailService *notification.EmailService
+	cfg              *config.Config
+	userRepo         *repositories.UserRepository
+	verifyRepo       *repositories.VerificationRepository
+	refreshTokenRepo *repositories.RefreshTokenRepository
+	blacklistRepo    *repositories.TokenBlacklistRepository
+	jwtService       *JWTService
+	smsService       *notification.SMSService
+	emailService     *notification.EmailService
 }
 
 func NewAuthService(
 	cfg *config.Config,
 	userRepo *repositories.UserRepository,
 	verifyRepo *repositories.VerificationRepository,
+	refreshTokenRepo *repositories.RefreshTokenRepository,
+	blacklistRepo *repositories.TokenBlacklistRepository,
 	jwtService *JWTService,
 	smsService *notification.SMSService,
 	emailService *notification.EmailService,
 ) *AuthService {
 	return &AuthService{
-		cfg:          cfg,
-		userRepo:     userRepo,
-		verifyRepo:   verifyRepo,
-		jwtService:   jwtService,
-		smsService:   smsService,
-		emailService: emailService,
+		cfg:              cfg,
+		userRepo:         userRepo,
+		verifyRepo:       verifyRepo,
+		refreshTokenRepo: refreshTokenRepo,
+		blacklistRepo:    blacklistRepo,
+		jwtService:       jwtService,
+		smsService:       smsService,
+		emailService:     emailService,
 	}
 }
 
@@ -211,34 +218,34 @@ func (s *AuthService) VerifyPhoneOTP(ctx context.Context, phone, otpCode string)
 }
 
 // Register creates a new user account
-func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*models.User, string, error) {
+func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*models.User, *TokenPair, error) {
 	// Check if email is verified
 	emailVerification, err := s.verifyRepo.FindLatestEmailVerification(req.Email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, "", errors.New("email verification not found. Please request and verify OTP first")
+			return nil, nil, errors.New("email verification not found. Please request and verify OTP first")
 		}
-		return nil, "", fmt.Errorf("failed to check email verification: %w", err)
+		return nil, nil, fmt.Errorf("failed to check email verification: %w", err)
 	}
 	if !emailVerification.IsVerified() {
-		return nil, "", errors.New("email not verified. Please verify your email OTP first")
+		return nil, nil, errors.New("email not verified. Please verify your email OTP first")
 	}
 
 	// Check if phone is verified
 	phoneVerification, err := s.verifyRepo.FindLatestPhoneVerification(req.Phone)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, "", errors.New("phone verification not found. Please request and verify OTP first")
+			return nil, nil, errors.New("phone verification not found. Please request and verify OTP first")
 		}
-		return nil, "", fmt.Errorf("failed to check phone verification: %w", err)
+		return nil, nil, fmt.Errorf("failed to check phone verification: %w", err)
 	}
 	if !phoneVerification.IsVerified() {
-		return nil, "", errors.New("phone not verified. Please verify your phone OTP first")
+		return nil, nil, errors.New("phone not verified. Please verify your phone OTP first")
 	}
 
 	// Check if user already exists
 	if _, err := s.userRepo.FindByEmail(req.Email); err == nil {
-		return nil, "", ErrUserExists
+		return nil, nil, ErrUserExists
 	}
 
 	// Hash password if provided
@@ -246,7 +253,7 @@ func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*mode
 	if req.Password != nil && *req.Password != "" {
 		hash, err := utils.HashPassword(*req.Password)
 		if err != nil {
-			return nil, "", fmt.Errorf("failed to hash password: %w", err)
+			return nil, nil, fmt.Errorf("failed to hash password: %w", err)
 		}
 		passwordHash = &hash
 	}
@@ -265,7 +272,7 @@ func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*mode
 	}
 
 	if err := s.userRepo.Create(user); err != nil {
-		return nil, "", fmt.Errorf("failed to create user: %w", err)
+		return nil, nil, fmt.Errorf("failed to create user: %w", err)
 	}
 
 	// Create user profile
@@ -273,51 +280,355 @@ func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*mode
 		UserID: user.ID,
 	}
 	if err := s.userRepo.CreateProfile(profile); err != nil {
-		return nil, "", fmt.Errorf("failed to create profile: %w", err)
+		return nil, nil, fmt.Errorf("failed to create profile: %w", err)
 	}
 
-	// Generate JWT token
-	token, err := s.jwtService.GenerateToken(user)
+	// Generate token pair (access + refresh)
+	tokenPair, err := s.jwtService.GenerateTokenPair(user)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to generate token: %w", err)
+		return nil, nil, fmt.Errorf("failed to generate tokens: %w", err)
 	}
 
-	return user, token, nil
+	// Store refresh token in database
+	refreshToken := &models.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: utils.HashToken(tokenPair.RefreshToken),
+		ExpiresAt: time.Now().Add(s.cfg.JWT.RefreshTokenExpiry),
+	}
+	if err := s.refreshTokenRepo.Create(refreshToken); err != nil {
+		return nil, nil, fmt.Errorf("failed to store refresh token: %w", err)
+	}
+
+	return user, tokenPair, nil
 }
 
 // Login authenticates a user
-func (s *AuthService) Login(ctx context.Context, email, password string) (*models.User, string, error) {
+func (s *AuthService) Login(ctx context.Context, email, password string) (*models.User, *TokenPair, error) {
 	// Find user by email
 	user, err := s.userRepo.FindByEmail(email)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, "", ErrInvalidCredentials
+			return nil, nil, ErrInvalidCredentials
 		}
-		return nil, "", err
+		return nil, nil, err
 	}
 
 	// Check if user is active
 	if !user.IsActive {
-		return nil, "", errors.New("account is deactivated")
+		return nil, nil, errors.New("account is deactivated")
 	}
 
 	// Verify password
 	if user.PasswordHash == nil || !utils.CheckPassword(password, *user.PasswordHash) {
-		return nil, "", ErrInvalidCredentials
+		return nil, nil, ErrInvalidCredentials
 	}
 
 	// Update last login
 	now := time.Now()
 	user.LastLogin = &now
 	if err := s.userRepo.Update(user); err != nil {
-		return nil, "", err
+		return nil, nil, err
 	}
 
-	// Generate JWT token
-	token, err := s.jwtService.GenerateToken(user)
+	// Generate token pair (access + refresh)
+	tokenPair, err := s.jwtService.GenerateTokenPair(user)
 	if err != nil {
-		return nil, "", fmt.Errorf("failed to generate token: %w", err)
+		return nil, nil, fmt.Errorf("failed to generate tokens: %w", err)
 	}
 
-	return user, token, nil
+	// Store refresh token in database
+	refreshToken := &models.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: utils.HashToken(tokenPair.RefreshToken),
+		ExpiresAt: time.Now().Add(s.cfg.JWT.RefreshTokenExpiry),
+	}
+	if err := s.refreshTokenRepo.Create(refreshToken); err != nil {
+		return nil, nil, fmt.Errorf("failed to store refresh token: %w", err)
+	}
+
+	return user, tokenPair, nil
+}
+
+// RefreshAccessToken generates a new access token using a refresh token
+func (s *AuthService) RefreshAccessToken(ctx context.Context, refreshTokenString string) (*TokenPair, error) {
+	// Validate refresh token JWT
+	claims, err := s.jwtService.ValidateToken(refreshTokenString)
+	if err != nil {
+		return nil, errors.New("invalid refresh token")
+	}
+
+	// Check if it's actually a refresh token
+	if claims.TokenType != RefreshToken {
+		return nil, errors.New("token is not a refresh token")
+	}
+
+	// Check if refresh token exists and is valid in database
+	storedToken, err := s.refreshTokenRepo.FindByToken(refreshTokenString)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, errors.New("refresh token not found")
+		}
+		return nil, err
+	}
+
+	if !storedToken.IsValid() {
+		return nil, errors.New("refresh token is expired or revoked")
+	}
+
+	// Get user
+	user, err := s.userRepo.FindByID(claims.UserID)
+	if err != nil {
+		return nil, errors.New("user not found")
+	}
+
+	// Check if user is still active
+	if !user.IsActive {
+		return nil, errors.New("account is deactivated")
+	}
+
+	// Generate new token pair
+	tokenPair, err := s.jwtService.GenerateTokenPair(user)
+	if err != nil {
+		return nil, fmt.Errorf("failed to generate tokens: %w", err)
+	}
+
+	// Revoke old refresh token
+	if err := s.refreshTokenRepo.RevokeToken(refreshTokenString); err != nil {
+		return nil, fmt.Errorf("failed to revoke old token: %w", err)
+	}
+
+	// Store new refresh token
+	newRefreshToken := &models.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: utils.HashToken(tokenPair.RefreshToken),
+		ExpiresAt: time.Now().Add(s.cfg.JWT.RefreshTokenExpiry),
+	}
+	if err := s.refreshTokenRepo.Create(newRefreshToken); err != nil {
+		return nil, fmt.Errorf("failed to store refresh token: %w", err)
+	}
+
+	return tokenPair, nil
+}
+
+// Logout revokes all refresh tokens for a user
+func (s *AuthService) Logout(ctx context.Context, userID uuid.UUID) error {
+	return s.refreshTokenRepo.RevokeAllUserTokens(userID)
+}
+
+// SendLoginOTP sends OTP for passwordless login via email
+func (s *AuthService) SendLoginOTP(ctx context.Context, email string) error {
+	// Check if user exists
+	user, err := s.userRepo.FindByEmail(email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return err
+	}
+
+	// Check if user is active
+	if !user.IsActive {
+		return errors.New("account is deactivated")
+	}
+
+	// Delete old unverified OTPs
+	s.verifyRepo.DeleteOldEmailVerifications(email)
+
+	// Generate OTP
+	otp, err := utils.GenerateOTP()
+	if err != nil {
+		return fmt.Errorf("failed to generate OTP: %w", err)
+	}
+
+	// Create verification record
+	verification := &models.EmailVerification{
+		Email:     email,
+		OTPCode:   otp,
+		ExpiresAt: time.Now().Add(time.Duration(s.cfg.OTP.ExpiryMinutes) * time.Minute),
+	}
+
+	if err := s.verifyRepo.CreateEmailVerification(verification); err != nil {
+		return fmt.Errorf("failed to create verification: %w", err)
+	}
+
+	// Send email with OTP
+	if err := s.emailService.SendOTP(ctx, email, otp, "login"); err != nil {
+		fmt.Printf("Failed to send email OTP: %v\n", err)
+		fmt.Printf("Login OTP for %s: %s\n", email, otp)
+		return nil
+	}
+
+	// Also print to console for development
+	if s.cfg.Server.Env == "development" {
+		fmt.Printf("Login OTP for %s: %s\n", email, otp)
+	}
+
+	return nil
+}
+
+// LoginWithEmailOTP authenticates user with email and OTP
+func (s *AuthService) LoginWithEmailOTP(ctx context.Context, email, otpCode string) (*models.User, *TokenPair, error) {
+	// Verify OTP
+	if err := s.VerifyEmailOTP(ctx, email, otpCode); err != nil {
+		return nil, nil, err
+	}
+
+	// Get user
+	user, err := s.userRepo.FindByEmail(email)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, ErrUserNotFound
+		}
+		return nil, nil, err
+	}
+
+	// Check if user is active
+	if !user.IsActive {
+		return nil, nil, errors.New("account is deactivated")
+	}
+
+	// Update last login
+	now := time.Now()
+	user.LastLogin = &now
+	if err := s.userRepo.Update(user); err != nil {
+		return nil, nil, err
+	}
+
+	// Generate token pair
+	tokenPair, err := s.jwtService.GenerateTokenPair(user)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to generate tokens: %w", err)
+	}
+
+	// Store refresh token
+	refreshToken := &models.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: utils.HashToken(tokenPair.RefreshToken),
+		ExpiresAt: time.Now().Add(s.cfg.JWT.RefreshTokenExpiry),
+	}
+	if err := s.refreshTokenRepo.Create(refreshToken); err != nil {
+		return nil, nil, fmt.Errorf("failed to store refresh token: %w", err)
+	}
+
+	return user, tokenPair, nil
+}
+
+// SendPhoneLoginOTP sends OTP for passwordless login via SMS
+func (s *AuthService) SendPhoneLoginOTP(ctx context.Context, phone string) error {
+	// Check if user exists
+	user, err := s.userRepo.FindByPhone(phone)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return ErrUserNotFound
+		}
+		return err
+	}
+
+	// Check if user is active
+	if !user.IsActive {
+		return errors.New("account is deactivated")
+	}
+
+	// Delete old unverified OTPs
+	s.verifyRepo.DeleteOldPhoneVerifications(phone)
+
+	// Generate OTP
+	otp, err := utils.GenerateOTP()
+	if err != nil {
+		return fmt.Errorf("failed to generate OTP: %w", err)
+	}
+
+	// Create verification record
+	verification := &models.PhoneVerification{
+		Phone:     phone,
+		OTPCode:   otp,
+		ExpiresAt: time.Now().Add(time.Duration(s.cfg.OTP.ExpiryMinutes) * time.Minute),
+	}
+
+	if err := s.verifyRepo.CreatePhoneVerification(verification); err != nil {
+		return fmt.Errorf("failed to create verification: %w", err)
+	}
+
+	// Send SMS with OTP
+	if err := s.smsService.SendLoginOTP(ctx, phone, otp); err != nil {
+		return fmt.Errorf("failed to send SMS: %w", err)
+	}
+
+	return nil
+}
+
+// LoginWithPhoneOTP authenticates user with phone and OTP
+func (s *AuthService) LoginWithPhoneOTP(ctx context.Context, phone, otpCode string) (*models.User, *TokenPair, error) {
+	// Verify OTP
+	if err := s.VerifyPhoneOTP(ctx, phone, otpCode); err != nil {
+		return nil, nil, err
+	}
+
+	// Get user
+	user, err := s.userRepo.FindByPhone(phone)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil, ErrUserNotFound
+		}
+		return nil, nil, err
+	}
+
+	// Check if user is active
+	if !user.IsActive {
+		return nil, nil, errors.New("account is deactivated")
+	}
+
+	// Update last login
+	now := time.Now()
+	user.LastLogin = &now
+	if err := s.userRepo.Update(user); err != nil {
+		return nil, nil, err
+	}
+
+	// Generate token pair
+	tokenPair, err := s.jwtService.GenerateTokenPair(user)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to generate tokens: %w", err)
+	}
+
+	// Store refresh token
+	refreshToken := &models.RefreshToken{
+		UserID:    user.ID,
+		TokenHash: utils.HashToken(tokenPair.RefreshToken),
+		ExpiresAt: time.Now().Add(s.cfg.JWT.RefreshTokenExpiry),
+	}
+	if err := s.refreshTokenRepo.Create(refreshToken); err != nil {
+		return nil, nil, fmt.Errorf("failed to store refresh token: %w", err)
+	}
+
+	return user, tokenPair, nil
+}
+
+// LogoutWithToken logs out user and blacklists the access token
+func (s *AuthService) LogoutWithToken(ctx context.Context, userID uuid.UUID, accessToken string) error {
+	// Revoke all refresh tokens
+	if err := s.refreshTokenRepo.RevokeAllUserTokens(userID); err != nil {
+		return err
+	}
+
+	// Blacklist the access token
+	claims, err := s.jwtService.ValidateToken(accessToken)
+	if err != nil {
+		// Token might be invalid, but still revoke refresh tokens
+		return nil
+	}
+
+	blacklist := &models.TokenBlacklist{
+		TokenHash: utils.HashToken(accessToken),
+		UserID:    userID,
+		ExpiresAt: time.Unix(claims.ExpiresAt.Unix(), 0),
+		Reason:    "logout",
+	}
+
+	return s.blacklistRepo.Add(blacklist)
+}
+
+// IsTokenBlacklisted checks if a token is blacklisted
+func (s *AuthService) IsTokenBlacklisted(token string) (bool, error) {
+	return s.blacklistRepo.IsBlacklisted(token)
 }

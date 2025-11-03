@@ -19,12 +19,14 @@ const (
 )
 
 type AuthMiddleware struct {
-	jwtService *auth.JWTService
+	jwtService  *auth.JWTService
+	authService *auth.AuthService
 }
 
-func NewAuthMiddleware(jwtService *auth.JWTService) *AuthMiddleware {
+func NewAuthMiddleware(jwtService *auth.JWTService, authService *auth.AuthService) *AuthMiddleware {
 	return &AuthMiddleware{
-		jwtService: jwtService,
+		jwtService:  jwtService,
+		authService: authService,
 	}
 }
 
@@ -47,6 +49,20 @@ func (m *AuthMiddleware) RequireAuth() gin.HandlerFunc {
 		}
 
 		token := parts[1]
+
+		// Check if token is blacklisted
+		isBlacklisted, err := m.authService.IsTokenBlacklisted(token)
+		if err != nil {
+			utils.ErrorResponse(c, http.StatusInternalServerError, "Failed to validate token")
+			c.Abort()
+			return
+		}
+		if isBlacklisted {
+			utils.ErrorResponse(c, http.StatusUnauthorized, "Token has been revoked")
+			c.Abort()
+			return
+		}
+
 		claims, err := m.jwtService.ValidateToken(token)
 		if err != nil {
 			utils.ErrorResponse(c, http.StatusUnauthorized, "Invalid or expired token")

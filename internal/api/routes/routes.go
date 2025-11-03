@@ -47,8 +47,25 @@ func (r *Router) setupAuthRoutes(rg *gin.RouterGroup) {
 		auth.POST("/phone/send-otp", r.authHandler.SendPhoneOTP)
 		auth.POST("/phone/verify-otp", r.authHandler.VerifyPhoneOTP)
 
-		// Registration and login
+		// Registration
 		auth.POST("/register", r.authHandler.Register)
+
+		// Password login
 		auth.POST("/login", r.authHandler.Login)
+
+		// OTP Login - Email
+		auth.POST("/login/email/send-otp", r.authHandler.SendEmailLoginOTP)
+		auth.POST("/login/email/verify-otp", r.authHandler.LoginWithEmailOTP)
+
+		// OTP Login - Phone
+		auth.POST("/login/phone/send-otp", r.authHandler.SendPhoneLoginOTP)
+		auth.POST("/login/phone/verify-otp", r.authHandler.LoginWithPhoneOTP)
+
+		// Token refresh
+		auth.POST("/refresh", r.authHandler.RefreshToken)
+
+		// Logout (requires authentication)
+		auth.POST("/logout", r.authMiddleware.RequireAuth(), r.authHandler.Logout)
+		auth.POST("/logout/blacklist", r.authMiddleware.RequireAuth(), r.authHandler.LogoutWithBlacklist)
 	}
 }
