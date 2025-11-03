@@ -54,11 +54,11 @@ func MigrateTokenHash() error {
 		log.Println("✓ refresh_tokens table migrated")
 	}
 
-	// Check token_blacklist table
+	// Check token_blacklists table (GORM uses plural)
 	err = DB.Raw(`
 		SELECT EXISTS (
 			SELECT 1 FROM information_schema.columns 
-			WHERE table_name = 'token_blacklist' AND column_name = 'token'
+			WHERE table_name = 'token_blacklists' AND column_name = 'token'
 		)
 	`).Scan(&columnExists).Error
 
@@ -67,33 +67,33 @@ func MigrateTokenHash() error {
 	}
 
 	if columnExists {
-		log.Println("Migrating token_blacklist table...")
+		log.Println("Migrating token_blacklists table...")
 
 		// Drop old data
-		if err := DB.Exec("TRUNCATE TABLE token_blacklist CASCADE").Error; err != nil {
-			log.Printf("Warning: Could not truncate token_blacklist: %v", err)
+		if err := DB.Exec("TRUNCATE TABLE token_blacklists CASCADE").Error; err != nil {
+			log.Printf("Warning: Could not truncate token_blacklists: %v", err)
 		}
 
 		// Drop old column and add new one
-		if err := DB.Exec("ALTER TABLE token_blacklist DROP COLUMN IF EXISTS token").Error; err != nil {
+		if err := DB.Exec("ALTER TABLE token_blacklists DROP COLUMN IF EXISTS token").Error; err != nil {
 			return err
 		}
 
-		if err := DB.Exec("ALTER TABLE token_blacklist ADD COLUMN IF NOT EXISTS token_hash VARCHAR(64) NOT NULL DEFAULT ''").Error; err != nil {
+		if err := DB.Exec("ALTER TABLE token_blacklists ADD COLUMN IF NOT EXISTS token_hash VARCHAR(64) NOT NULL DEFAULT ''").Error; err != nil {
 			return err
 		}
 
 		// Add unique constraint
-		if err := DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_token_blacklist_token_hash ON token_blacklist(token_hash)").Error; err != nil {
+		if err := DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_token_blacklists_token_hash ON token_blacklists(token_hash)").Error; err != nil {
 			return err
 		}
 
 		// Remove default after adding constraint
-		if err := DB.Exec("ALTER TABLE token_blacklist ALTER COLUMN token_hash DROP DEFAULT").Error; err != nil {
+		if err := DB.Exec("ALTER TABLE token_blacklists ALTER COLUMN token_hash DROP DEFAULT").Error; err != nil {
 			return err
 		}
 
-		log.Println("✓ token_blacklist table migrated")
+		log.Println("✓ token_blacklists table migrated")
 	}
 
 	log.Println("Token hash migration completed successfully")
