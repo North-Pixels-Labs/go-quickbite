@@ -47,6 +47,14 @@ func AutoMigrate() error {
         &models.SystemSetting{},
         &models.OrderAnalytics{},
         &models.OrderNotification{},
+        &models.Promotion{},
+        &models.PromotionUsage{},
+        &models.Cart{},
+        &models.CartItem{},
+        &models.LedgerEntry{},
+        &models.RestaurantPayout{},
+        &models.RiderPayout{},
+        &models.FavoriteRestaurant{},
     )
 
 	if err != nil {

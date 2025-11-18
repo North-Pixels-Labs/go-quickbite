@@ -26,11 +26,16 @@ type OrderService struct {
     email      *notification.EmailService
     sms        *notification.SMSService
     riderReqRepo *repositories.RiderOrderRequestRepository
+    promotionRepo *repositories.PromotionRepository
+    promotionUsageRepo *repositories.PromotionUsageRepository
+    hubPublisher func(topic, msg string)
 }
 
-func NewOrderService(cfg *config.Config, userRepo *repositories.UserRepository, restaurantRepo *repositories.RestaurantRepository, menuRepo *repositories.MenuRepository, optionRepo *repositories.MenuOptionRepository, orderRepo *repositories.OrderRepository, staffRepo *repositories.RestaurantStaffRepository, riderRepo *repositories.RiderRepository, notifRepo *repositories.OrderNotificationRepository, notifGeneralRepo *repositories.NotificationRepository, email *notification.EmailService, sms *notification.SMSService, riderReqRepo *repositories.RiderOrderRequestRepository) *OrderService {
-    return &OrderService{cfg: cfg, userRepo: userRepo, restaurantRepo: restaurantRepo, menuRepo: menuRepo, optionRepo: optionRepo, orderRepo: orderRepo, staffRepo: staffRepo, riderRepo: riderRepo, notifRepo: notifRepo, notifGeneralRepo: notifGeneralRepo, email: email, sms: sms, riderReqRepo: riderReqRepo}
+func NewOrderService(cfg *config.Config, userRepo *repositories.UserRepository, restaurantRepo *repositories.RestaurantRepository, menuRepo *repositories.MenuRepository, optionRepo *repositories.MenuOptionRepository, orderRepo *repositories.OrderRepository, staffRepo *repositories.RestaurantStaffRepository, riderRepo *repositories.RiderRepository, notifRepo *repositories.OrderNotificationRepository, notifGeneralRepo *repositories.NotificationRepository, email *notification.EmailService, sms *notification.SMSService, riderReqRepo *repositories.RiderOrderRequestRepository, promotionRepo *repositories.PromotionRepository, promotionUsageRepo *repositories.PromotionUsageRepository) *OrderService {
+    return &OrderService{cfg: cfg, userRepo: userRepo, restaurantRepo: restaurantRepo, menuRepo: menuRepo, optionRepo: optionRepo, orderRepo: orderRepo, staffRepo: staffRepo, riderRepo: riderRepo, notifRepo: notifRepo, notifGeneralRepo: notifGeneralRepo, email: email, sms: sms, riderReqRepo: riderReqRepo, promotionRepo: promotionRepo, promotionUsageRepo: promotionUsageRepo, hubPublisher: func(topic, msg string) {}}
 }
+
+func (s *OrderService) SetPublisher(fn func(topic, msg string)) { s.hubPublisher = fn }
 
 type CreateOrderItem struct {
     MenuItemID uuid.UUID   `json:"menu_item_id"`
@@ -45,6 +50,7 @@ type CreateOrderRequest struct {
     TipAmount    int64     `json:"tip_amount"`
     Items        []CreateOrderItem `json:"items"`
     SpecialInstructions *string    `json:"special_instructions,omitempty"`
+    PromotionCode *string          `json:"promotion_code,omitempty"`
 }
 
 type CreateOrderResponse struct {
@@ -95,6 +101,34 @@ func (s *OrderService) CreateOrder(ctx context.Context, customerID uuid.UUID, re
     }
 
     order.Subtotal = runningSubtotal
+    discount := int64(0)
+    if req.PromotionCode != nil && *req.PromotionCode != "" {
+        p, err := s.promotionRepo.FindActiveByCode(*req.PromotionCode, time.Now())
+        if err == nil {
+            if p.MinimumOrderAmount == nil || order.Subtotal >= *p.MinimumOrderAmount {
+                var userUsageOk = true
+                if p.UserUsageLimit != nil {
+                    c, e := s.promotionUsageRepo.CountForUser(p.ID.String(), customerID.String())
+                    if e == nil && int(c) >= *p.UserUsageLimit { userUsageOk = false }
+                }
+                if userUsageOk {
+                    switch p.Type {
+                    case "percentage":
+                        discount = order.Subtotal * p.Value / 100
+                    case "fixed_amount":
+                        discount = p.Value
+                    case "free_delivery":
+                        discount = order.DeliveryFee
+                    }
+                    if p.MaximumDiscount != nil && discount > *p.MaximumDiscount { discount = *p.MaximumDiscount }
+                    if discount > 0 {
+                        order.Subtotal = order.Subtotal - discount
+                        _ = s.promotionUsageRepo.Create(&models.PromotionUsage{PromotionID: p.ID, UserID: customerID, OrderID: order.ID, DiscountAmount: discount})
+                    }
+                }
+            }
+        }
+    }
     order.TotalAmount = order.Subtotal + order.DeliveryFee + order.TaxAmount + order.TipAmount
     if err := s.orderRepo.Update(order); err != nil { return nil, err }
 
@@ -191,6 +225,7 @@ func (s *OrderService) ConfirmDeliveryWithCode(ctx context.Context, riderUserID 
 func ptrStr(s string) *string { return &s }
 
 func (s *OrderService) notifyStatusChange(order *models.Order, status string) {
+    if s.hubPublisher != nil { s.hubPublisher("order:"+order.ID.String(), status) }
     _ = s.notifRepo.Create(&models.OrderNotification{OrderID: order.ID, RecipientID: order.CustomerID, RecipientType: "customer", NotificationType: "order_" + status, Channel: "in_app", Status: "pending", Message: "Order status changed to " + status})
     _ = s.notifGeneralRepo.Create(&models.Notification{UserID: order.CustomerID, Type: "order_status", Title: "Order " + order.OrderNumber + " " + status, Message: "Order status changed to " + status})
     if u, err := s.userRepo.FindByID(order.CustomerID); err == nil {

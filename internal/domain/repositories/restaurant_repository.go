@@ -59,6 +59,12 @@ func (r *RestaurantRepository) ListActiveVerifiedWithAddress() ([]models.Restaur
     return list, nil
 }
 
+func (r *RestaurantRepository) ListByVerification(isVerified bool) ([]models.Restaurant, error) {
+    var list []models.Restaurant
+    if err := r.db.Where("is_verified = ?", isVerified).Find(&list).Error; err != nil { return nil, err }
+    return list, nil
+}
+
 type nearbyRestaurantRow struct {
     models.Restaurant
 }

@@ -1,9 +1,10 @@
 package routes
 
 import (
-	"github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
-	"github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
-	"github.com/gin-gonic/gin"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
+    "github.com/North-Pixels-Labs/quick-bite/internal/domain/models"
+    "github.com/gin-gonic/gin"
 )
 
 type Router struct {
@@ -18,6 +19,12 @@ type Router struct {
     orderHandler      *handlers.OrderHandler
     paymentHandler    *handlers.PaymentHandler
     notificationHandler *handlers.NotificationHandler
+    adminHandler      *handlers.AdminHandler
+    cartHandler       *handlers.CartHandler
+    realtimeHandler   *handlers.RealtimeHandler
+    financeHandler    *handlers.FinanceHandler
+    favoriteHandler   *handlers.FavoriteHandler
+    reviewHandler     *handlers.ReviewHandler
 }
 
 func NewRouter(
@@ -32,6 +39,12 @@ func NewRouter(
     orderHandler *handlers.OrderHandler,
     paymentHandler *handlers.PaymentHandler,
     notificationHandler *handlers.NotificationHandler,
+    adminHandler *handlers.AdminHandler,
+    cartHandler *handlers.CartHandler,
+    realtimeHandler *handlers.RealtimeHandler,
+    financeHandler *handlers.FinanceHandler,
+    favoriteHandler *handlers.FavoriteHandler,
+    reviewHandler *handlers.ReviewHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -45,6 +58,12 @@ func NewRouter(
         orderHandler:      orderHandler,
         paymentHandler:    paymentHandler,
         notificationHandler: notificationHandler,
+        adminHandler:      adminHandler,
+        cartHandler:       cartHandler,
+        realtimeHandler:   realtimeHandler,
+        financeHandler:    financeHandler,
+        favoriteHandler:   favoriteHandler,
+        reviewHandler:     reviewHandler,
     }
 }
 
@@ -65,6 +84,12 @@ func (r *Router) Setup(router *gin.Engine) {
         r.setupRestaurantRoutes(protected)
         r.setupOrderRoutes(protected)
         r.setupNotificationRoutes(protected)
+        r.setupAdminRoutes(protected)
+        r.setupCartRoutes(protected)
+        r.setupRealtimeRoutes(protected)
+        r.setupFinanceRoutes(protected)
+        r.setupFavoritesRoutes(protected)
+        r.setupReviewRoutes(protected)
     }
 }
 
@@ -165,4 +190,60 @@ func (r *Router) setupNotificationRoutes(rg *gin.RouterGroup) {
         n.GET("", r.notificationHandler.List)
         n.POST(":id/read", r.notificationHandler.MarkRead)
     }
+}
+
+func (r *Router) setupAdminRoutes(rg *gin.RouterGroup) {
+    admin := rg.Group("/admin")
+    admin.Use(r.authMiddleware.RequireUserType(models.UserTypeSuperAdmin))
+    {
+        v := admin.Group("/verification")
+        v.GET("/restaurants", r.adminHandler.ListPendingRestaurants)
+        v.PUT("/restaurants/:id/approve", r.adminHandler.ApproveRestaurant)
+        v.PUT("/restaurants/:id/reject", r.adminHandler.RejectRestaurant)
+        v.GET("/riders", r.adminHandler.ListPendingRiders)
+        v.PUT("/riders/:id/approve", r.adminHandler.ApproveRider)
+        v.PUT("/riders/:id/reject", r.adminHandler.RejectRider)
+
+        s := admin.Group("/system-settings")
+        s.GET("", r.adminHandler.ListSystemSettings)
+        s.POST("", r.adminHandler.UpsertSystemSetting)
+    }
+}
+
+func (r *Router) setupCartRoutes(rg *gin.RouterGroup) {
+    cg := rg.Group("/cart")
+    {
+        cg.GET("", r.cartHandler.Get)
+        cg.POST("/items", r.cartHandler.AddItem)
+        cg.PUT("/items/:itemId", r.cartHandler.UpdateItem)
+        cg.DELETE("/items/:itemId", r.cartHandler.RemoveItem)
+        cg.POST("/clear", r.cartHandler.Clear)
+    }
+}
+
+func (r *Router) setupRealtimeRoutes(rg *gin.RouterGroup) {
+    rg.GET("/realtime/orders/:id/stream", r.realtimeHandler.StreamOrder)
+}
+
+func (r *Router) setupFinanceRoutes(rg *gin.RouterGroup) {
+    admin := rg.Group("/admin")
+    admin.Use(r.authMiddleware.RequireUserType(models.UserTypeSuperAdmin))
+    f := admin.Group("/payouts")
+    f.GET("/restaurants/pending", r.financeHandler.ListPendingRestaurantPayouts)
+    f.GET("/riders/pending", r.financeHandler.ListPendingRiderPayouts)
+    f.POST("/restaurants/schedule", r.financeHandler.ScheduleRestaurantPayout)
+    f.POST("/riders/schedule", r.financeHandler.ScheduleRiderPayout)
+}
+
+func (r *Router) setupFavoritesRoutes(rg *gin.RouterGroup) {
+    f := rg.Group("/favorites")
+    {
+        f.GET("/restaurants", r.favoriteHandler.ListRestaurants)
+        f.POST("/restaurants", r.favoriteHandler.AddRestaurant)
+        f.DELETE("/restaurants/:id", r.favoriteHandler.RemoveRestaurant)
+    }
+}
+
+func (r *Router) setupReviewRoutes(rg *gin.RouterGroup) {
+    rg.POST("/reviews", r.reviewHandler.Create)
 }

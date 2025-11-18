@@ -36,3 +36,17 @@ func (r *RiderRepository) ListAvailableWithinRestaurantZones(restaurantID uuid.U
     if err != nil { return nil, err }
     return list, nil
 }
+
+func (r *RiderRepository) FindByID(id uuid.UUID) (*models.Rider, error) {
+    var rd models.Rider
+    if err := r.db.First(&rd, "id = ?", id).Error; err != nil { return nil, err }
+    return &rd, nil
+}
+
+func (r *RiderRepository) Update(rd *models.Rider) error { return r.db.Save(rd).Error }
+
+func (r *RiderRepository) ListByVerificationStatus(status string) ([]models.Rider, error) {
+    var list []models.Rider
+    if err := r.db.Where("verification_status = ?", status).Find(&list).Error; err != nil { return nil, err }
+    return list, nil
+}
