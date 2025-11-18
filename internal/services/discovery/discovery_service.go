@@ -25,3 +25,5 @@ func (s *DiscoveryService) RestaurantsNearMe(ctx context.Context, userID uuid.UU
     if err != nil { return nil, err }
     return s.restaurantRepo.ListActiveVerifiedByCity(loc.City)
 }
+
+func (s *DiscoveryService) RestaurantRepo() *repositories.RestaurantRepository { return s.restaurantRepo }

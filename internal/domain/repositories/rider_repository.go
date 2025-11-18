@@ -15,3 +15,9 @@ func (r *RiderRepository) FindByUserID(userID uuid.UUID) (*models.Rider, error) 
     if err := r.db.First(&rd, "user_id = ?", userID).Error; err != nil { return nil, err }
     return &rd, nil
 }
+
+func (r *RiderRepository) ListOnlineAvailable() ([]models.Rider, error) {
+    var list []models.Rider
+    if err := r.db.Where("is_online = ? AND is_available = ?", true, true).Find(&list).Error; err != nil { return nil, err }
+    return list, nil
+}

@@ -144,6 +144,7 @@ func (r *Router) setupDiscoveryRoutes(rg *gin.RouterGroup) {
     {
         d.GET("/restaurants", r.discoveryHandler.RestaurantsByCity)
         d.GET("/restaurants/near-me", r.authMiddleware.RequireAuth(), r.discoveryHandler.RestaurantsNearMe)
+        d.GET("/restaurants/nearby", r.discoveryHandler.RestaurantsNearby)
     }
 }
 

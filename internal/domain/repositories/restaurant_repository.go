@@ -48,3 +48,12 @@ func (r *RestaurantRepository) ListActiveVerifiedByCity(city string) ([]models.R
     }
     return list, nil
 }
+
+func (r *RestaurantRepository) ListActiveVerifiedWithAddress() ([]models.Restaurant, error) {
+    var list []models.Restaurant
+    err := r.db.Preload("Address").Where("is_active = ? AND is_verified = ?", true, true).Find(&list).Error
+    if err != nil {
+        return nil, err
+    }
+    return list, nil
+}

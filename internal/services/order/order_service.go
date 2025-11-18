@@ -223,12 +223,29 @@ func (s *OrderService) CreateAssignmentRequests(ctx context.Context, actorID, or
         exists, _ := s.staffRepo.ExistsForUserAndRestaurant(actorID, rest.ID)
         if !exists { return fmt.Errorf("forbidden") }
     }
-    // naive broadcast to first 5 online riders
-    // In real implementation, filter by proximity and availability
-    // Here we pick rider IDs by querying Riders table
-    // loop through all riders where is_online and is_available
-    // For brevity, we simulate by creating 0 requests if none found
-    // This placeholder requires an expanded repository; skipping advanced query
+    riders, err := s.riderRepo.ListOnlineAvailable()
+    if err != nil { return err }
+    // Use restaurant address location
+    if rest.Address.Latitude == nil || rest.Address.Longitude == nil { return nil }
+    lat := *rest.Address.Latitude
+    lng := *rest.Address.Longitude
+    count := 0
+    for _, rd := range riders {
+        if rd.CurrentLatitude == nil || rd.CurrentLongitude == nil { continue }
+        d := utils.HaversineDistanceKm(lat, lng, *rd.CurrentLatitude, *rd.CurrentLongitude)
+        if d > 8.0 { continue } // within 8km
+        // create request
+        req := &models.RiderOrderRequest{OrderID: order.ID, RiderID: rd.ID, Status: "sent", SentAt: time.Now(), ExpiresAt: time.Now().Add(2 * time.Minute)}
+        _ = s.riderReqRepo.Create(req)
+        // notify rider by SMS
+        // get rider phone from user
+        if u, err := s.userRepo.FindByID(rd.UserID); err == nil {
+            msg := fmt.Sprintf("New delivery: #%s from %s, distance %.1fkm", order.OrderNumber, rest.Name, d)
+            _ = s.sms.SendCustomMessage(context.Background(), u.Phone, msg)
+        }
+        count++
+        if count >= 10 { break }
+    }
     return nil
 }
 
