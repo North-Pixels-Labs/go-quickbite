@@ -7,7 +7,7 @@ import (
 )
 
 type UserRepository struct {
-	db *gorm.DB
+    db *gorm.DB
 }
 
 func NewUserRepository(db *gorm.DB) *UserRepository {
@@ -66,5 +66,19 @@ func (r *UserRepository) CreateProfile(profile *models.UserProfile) error {
 
 // UpdateProfile updates a user profile
 func (r *UserRepository) UpdateProfile(profile *models.UserProfile) error {
-	return r.db.Save(profile).Error
+    return r.db.Save(profile).Error
+}
+
+// CreateLocation creates a user location
+func (r *UserRepository) CreateLocation(loc *models.UserLocation) error {
+    return r.db.Create(loc).Error
+}
+
+func (r *UserRepository) FindDefaultLocation(userID uuid.UUID) (*models.UserLocation, error) {
+    var loc models.UserLocation
+    err := r.db.First(&loc, "user_id = ? AND is_default = ?", userID, true).Error
+    if err != nil {
+        return nil, err
+    }
+    return &loc, nil
 }

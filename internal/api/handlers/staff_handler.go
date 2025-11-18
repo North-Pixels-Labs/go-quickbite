@@ -1,0 +1,52 @@
+package handlers
+
+import (
+    "net/http"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
+    rsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/restaurant"
+    "github.com/North-Pixels-Labs/quick-bite/internal/utils"
+    "github.com/gin-gonic/gin"
+    "github.com/google/uuid"
+)
+
+type StaffHandler struct {
+    service *rsvc.RestaurantService
+}
+
+func NewStaffHandler(service *rsvc.RestaurantService) *StaffHandler {
+    return &StaffHandler{service: service}
+}
+
+func (h *StaffHandler) CreateStaff(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    var req rsvc.CreateStaffRequest
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    staff, err := h.service.CreateStaff(c.Request.Context(), userID, restID, &req)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusCreated, "Staff created", staff)
+}
+
+func (h *StaffHandler) UpdateStaff(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    staffID, err := uuid.Parse(c.Param("staffId"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid staffId"); return }
+    var req rsvc.UpdateStaffRequest
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    staff, err := h.service.UpdateStaff(c.Request.Context(), userID, restID, staffID, &req)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Staff updated", staff)
+}
+
+func (h *StaffHandler) ListStaff(c *gin.Context) {
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    list, err := h.service.ListStaff(c.Request.Context(), restID)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Staff", list)
+}

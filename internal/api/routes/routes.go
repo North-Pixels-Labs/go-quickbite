@@ -7,33 +7,57 @@ import (
 )
 
 type Router struct {
-	authHandler    *handlers.AuthHandler
-	authMiddleware *middleware.AuthMiddleware
+    authHandler    *handlers.AuthHandler
+    authMiddleware *middleware.AuthMiddleware
+    restaurantHandler *handlers.RestaurantHandler
+    menuHandler       *handlers.MenuHandler
+    zoneHandler       *handlers.DeliveryZoneHandler
+    staffHandler      *handlers.StaffHandler
+    menuOptionHandler *handlers.MenuOptionHandler
+    discoveryHandler  *handlers.DiscoveryHandler
+    orderHandler      *handlers.OrderHandler
 }
 
 func NewRouter(
-	authHandler *handlers.AuthHandler,
-	authMiddleware *middleware.AuthMiddleware,
+    authHandler *handlers.AuthHandler,
+    authMiddleware *middleware.AuthMiddleware,
+    restaurantHandler *handlers.RestaurantHandler,
+    menuHandler *handlers.MenuHandler,
+    zoneHandler *handlers.DeliveryZoneHandler,
+    staffHandler *handlers.StaffHandler,
+    menuOptionHandler *handlers.MenuOptionHandler,
+    discoveryHandler *handlers.DiscoveryHandler,
+    orderHandler *handlers.OrderHandler,
 ) *Router {
-	return &Router{
-		authHandler:    authHandler,
-		authMiddleware: authMiddleware,
-	}
+    return &Router{
+        authHandler:    authHandler,
+        authMiddleware: authMiddleware,
+        restaurantHandler: restaurantHandler,
+        menuHandler:       menuHandler,
+        zoneHandler:       zoneHandler,
+        staffHandler:      staffHandler,
+        menuOptionHandler: menuOptionHandler,
+        discoveryHandler:  discoveryHandler,
+        orderHandler:      orderHandler,
+    }
 }
 
 func (r *Router) Setup(router *gin.Engine) {
-	// API v1 group
-	v1 := router.Group("/api/v1")
+    // API v1 group
+    v1 := router.Group("/api/v1")
 
-	// Public routes
-	r.setupAuthRoutes(v1)
+    // Public routes
+    r.setupAuthRoutes(v1)
+    r.setupDiscoveryRoutes(v1)
+    r.setupPublicMenuRoutes(v1)
 
-	// Protected routes (require authentication)
-	protected := v1.Group("")
-	protected.Use(r.authMiddleware.RequireAuth())
-	{
-		// Add protected routes here
-	}
+    // Protected routes (require authentication)
+    protected := v1.Group("")
+    protected.Use(r.authMiddleware.RequireAuth())
+    {
+        r.setupRestaurantRoutes(protected)
+        r.setupOrderRoutes(protected)
+    }
 }
 
 func (r *Router) setupAuthRoutes(rg *gin.RouterGroup) {
@@ -68,4 +92,51 @@ func (r *Router) setupAuthRoutes(rg *gin.RouterGroup) {
 		auth.POST("/logout", r.authMiddleware.RequireAuth(), r.authHandler.Logout)
 		auth.POST("/logout/blacklist", r.authMiddleware.RequireAuth(), r.authHandler.LogoutWithBlacklist)
 	}
+}
+
+func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
+    rest := rg.Group("/restaurants")
+    {
+        rest.POST("", r.restaurantHandler.CreateRestaurant)
+        rest.PUT(":id", r.restaurantHandler.UpdateRestaurant)
+        rest.GET(":id", r.restaurantHandler.GetRestaurant)
+        rest.GET("", r.restaurantHandler.ListOwnerRestaurants)
+
+        rest.GET(":id/menu/categories", r.menuHandler.ListCategories)
+        rest.POST(":id/menu/categories", r.menuHandler.CreateCategory)
+
+        rest.GET(":id/menu/items", r.menuHandler.ListItems)
+        rest.POST(":id/menu/items", r.menuHandler.CreateItem)
+
+        rest.GET(":id/menu/items/:itemId/options", r.menuOptionHandler.ListOptions)
+        rest.POST(":id/menu/items/:itemId/options", r.menuOptionHandler.CreateOption)
+        rest.GET(":id/menu/items/:itemId/options/:optionId/values", r.menuOptionHandler.ListOptionValues)
+        rest.POST(":id/menu/items/:itemId/options/:optionId/values", r.menuOptionHandler.CreateOptionValue)
+
+        rest.GET(":id/zones", r.zoneHandler.ListZones)
+        rest.POST(":id/zones", r.zoneHandler.CreateZone)
+        rest.PUT(":id/zones/:zoneId", r.zoneHandler.UpdateZone)
+
+        rest.GET(":id/staff", r.staffHandler.ListStaff)
+        rest.POST(":id/staff", r.staffHandler.CreateStaff)
+        rest.PUT(":id/staff/:staffId", r.staffHandler.UpdateStaff)
+    }
+}
+
+func (r *Router) setupOrderRoutes(rg *gin.RouterGroup) {
+    rg.POST("/orders", r.orderHandler.CreateOrder)
+    rg.PUT("/orders/:id/status", r.orderHandler.UpdateStatus)
+}
+
+func (r *Router) setupDiscoveryRoutes(rg *gin.RouterGroup) {
+    d := rg.Group("/discovery")
+    {
+        d.GET("/restaurants", r.discoveryHandler.RestaurantsByCity)
+        d.GET("/restaurants/near-me", r.authMiddleware.RequireAuth(), r.discoveryHandler.RestaurantsNearMe)
+    }
+}
+
+func (r *Router) setupPublicMenuRoutes(rg *gin.RouterGroup) {
+    rg.GET("/restaurants/:id/menu/categories", r.menuHandler.ListCategories)
+    rg.GET("/restaurants/:id/menu/items", r.menuHandler.ListItems)
 }

@@ -1,17 +1,20 @@
 package main
 
 import (
-	"log"
+    "log"
 
-	"github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
-	"github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
-	"github.com/North-Pixels-Labs/quick-bite/internal/api/routes"
-	"github.com/North-Pixels-Labs/quick-bite/internal/config"
-	"github.com/North-Pixels-Labs/quick-bite/internal/database"
-	"github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
-	"github.com/North-Pixels-Labs/quick-bite/internal/services/auth"
-	"github.com/North-Pixels-Labs/quick-bite/internal/services/notification"
-	"github.com/gin-gonic/gin"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/routes"
+    "github.com/North-Pixels-Labs/quick-bite/internal/config"
+    "github.com/North-Pixels-Labs/quick-bite/internal/database"
+    "github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
+    "github.com/North-Pixels-Labs/quick-bite/internal/services/auth"
+    "github.com/North-Pixels-Labs/quick-bite/internal/services/notification"
+    "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
+    order "github.com/North-Pixels-Labs/quick-bite/internal/services/order"
+    rsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/restaurant"
+    "github.com/gin-gonic/gin"
 )
 
 func main() {
@@ -37,15 +40,31 @@ func main() {
 	verifyRepo := repositories.NewVerificationRepository(database.DB)
 	refreshTokenRepo := repositories.NewRefreshTokenRepository(database.DB)
 	blacklistRepo := repositories.NewTokenBlacklistRepository(database.DB)
+    restaurantRepo := repositories.NewRestaurantRepository(database.DB)
+	menuRepo := repositories.NewMenuRepository(database.DB)
+    zoneRepo := repositories.NewDeliveryZoneRepository(database.DB)
+    staffRepo := repositories.NewRestaurantStaffRepository(database.DB)
+    optionRepo := repositories.NewMenuOptionRepository(database.DB)
 
 	// Initialize services
 	jwtService := auth.NewJWTService(cfg)
 	smsService := notification.NewSMSService(cfg)
 	emailService := notification.NewEmailService(cfg)
-	authService := auth.NewAuthService(cfg, userRepo, verifyRepo, refreshTokenRepo, blacklistRepo, jwtService, smsService, emailService)
+    authService := auth.NewAuthService(cfg, userRepo, verifyRepo, refreshTokenRepo, blacklistRepo, jwtService, smsService, emailService)
+    restaurantService := rsvc.NewRestaurantService(cfg, userRepo, restaurantRepo, menuRepo, zoneRepo, staffRepo, optionRepo)
+    discoveryService := discovery.NewDiscoveryService(userRepo, restaurantRepo)
+    orderRepo := repositories.NewOrderRepository(database.DB)
+    orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authService)
+    restaurantHandler := handlers.NewRestaurantHandler(restaurantService)
+    menuHandler := handlers.NewMenuHandler(restaurantService)
+    zoneHandler := handlers.NewDeliveryZoneHandler(restaurantService)
+    staffHandler := handlers.NewStaffHandler(restaurantService)
+    menuOptionHandler := handlers.NewMenuOptionHandler(restaurantService)
+    discoveryHandler := handlers.NewDiscoveryHandler(discoveryService)
+    orderHandler := handlers.NewOrderHandler(orderService)
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtService, authService)
@@ -67,7 +86,7 @@ func main() {
 	})
 
 	// Setup routes
-	router := routes.NewRouter(authHandler, authMiddleware)
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler)
 	router.Setup(r)
 
 	// Start server
