@@ -164,7 +164,7 @@ func main() {
     }
     router.Setup(r)
 
-    r.GET("/swagger/swagger.json", func(c *gin.Context) {
+    r.GET("/openapi.json", func(c *gin.Context) {
         b, err := swagger.GenerateSpec(r, "QuickBite API", "1.0.0")
         if err != nil {
             c.JSON(500, gin.H{"error": err.Error()})
@@ -172,7 +172,8 @@ func main() {
         }
         c.Data(200, "application/json", b)
     })
-    r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/swagger/swagger.json")))
+    r.GET("/swagger", func(c *gin.Context) { c.Redirect(302, "/swagger/index.html") })
+    r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/openapi.json")))
 
 	// Start server
 	log.Printf("Server starting on port %s", cfg.Server.Port)

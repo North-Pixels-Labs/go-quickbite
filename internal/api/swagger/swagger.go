@@ -13,6 +13,7 @@ type openAPI struct {
     Paths   map[string]any   `json:"paths"`
     Tags    []openAPITag     `json:"tags,omitempty"`
     Components openAPIComponents `json:"components,omitempty"`
+    Security []map[string][]string `json:"security,omitempty"`
 }
 
 type openAPIInfo struct {
@@ -41,6 +42,7 @@ func GenerateSpec(engine *gin.Engine, title, version string) ([]byte, error) {
         Components: openAPIComponents{SecuritySchemes: map[string]any{
             "bearerAuth": map[string]any{"type": "http", "scheme": "bearer"},
         }},
+        Security: []map[string][]string{{"bearerAuth": {}}},
     }
 
     tagSet := map[string]struct{}{}
@@ -59,13 +61,30 @@ func GenerateSpec(engine *gin.Engine, title, version string) ([]byte, error) {
         if tag != "" {
             tagSet[tag] = struct{}{}
         }
-        pi[method] = map[string]any{
+        params := buildPathParams(path)
+        op := map[string]any{
             "summary": r.Handler,
             "tags":    func() []string { if tag == "" { return nil }; return []string{tag} }(),
+            "parameters": params,
             "responses": map[string]any{
                 "200": map[string]any{"description": "OK"},
+                "400": map[string]any{"description": "Bad Request"},
+                "401": map[string]any{"description": "Unauthorized"},
+                "404": map[string]any{"description": "Not Found"},
+                "500": map[string]any{"description": "Internal Server Error"},
             },
         }
+        if method == "post" || method == "put" || method == "patch" {
+            op["requestBody"] = map[string]any{
+                "required": true,
+                "content": map[string]any{
+                    "application/json": map[string]any{
+                        "schema": map[string]any{"type": "object"},
+                    },
+                },
+            }
+        }
+        pi[method] = op
     }
 
     for t := range tagSet {
@@ -95,4 +114,22 @@ func extractTag(path string) string {
         }
     }
     return seg[0]
+}
+
+func buildPathParams(path string) []map[string]any {
+    seg := strings.Split(strings.TrimPrefix(path, "/"), "/")
+    var params []map[string]any
+    for _, s := range seg {
+        if s == "" { continue }
+        if strings.HasPrefix(s, ":") {
+            name := strings.TrimPrefix(s, ":")
+            params = append(params, map[string]any{
+                "name": name,
+                "in": "path",
+                "required": true,
+                "schema": map[string]any{"type": "string"},
+            })
+        }
+    }
+    return params
 }
