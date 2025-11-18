@@ -20,7 +20,7 @@ func (h *ReviewHandler) Create(c *gin.Context) {
     uid, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var r createReviewReq
-    if err := c.ShouldBindJSON(&r); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&r); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     oid, err := uuid.Parse(r.OrderID)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid order_id"); return }
     rid, err := uuid.Parse(r.RevieweeID)
@@ -28,10 +28,10 @@ func (h *ReviewHandler) Create(c *gin.Context) {
     rv := &models.Review{OrderID: oid, ReviewerID: uid, RevieweeType: r.RevieweeType, RevieweeID: rid, Rating: r.Rating, Comment: r.Comment, IsAnonymous: r.IsAnonymous}
     if err := h.repo.Create(rv); err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
     if r.RevieweeType == "restaurant" {
-        c, avg, e := h.repo.StatsForRestaurant(rid)
+        cnt, avg, e := h.repo.StatsForRestaurant(rid)
         if e == nil {
             rest, e2 := h.restaurantRepo.FindByID(rid)
-            if e2 == nil { rest.TotalReviews = int(c); rest.Rating = avg; _ = h.restaurantRepo.Update(rest) }
+            if e2 == nil { rest.TotalReviews = int(cnt); rest.Rating = avg; _ = h.restaurantRepo.Update(rest) }
         }
     } else if r.RevieweeType == "rider" {
         _, avg, e := h.repo.StatsForRider(rid)

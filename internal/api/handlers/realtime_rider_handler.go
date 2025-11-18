@@ -4,13 +4,12 @@ import (
     "fmt"
     "io"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
-    "github.com/North-Pixels-Labs/quick-bite/internal/services/realtime"
     "github.com/gin-gonic/gin"
 )
 
-type RealtimeRiderHandler struct { hub *realtime.Hub }
+type RealtimeRiderHandler struct { hub interface{ Subscribe(string) chan string; Unsubscribe(string, chan string) } }
 
-func NewRealtimeRiderHandler(hub *realtime.Hub) *RealtimeRiderHandler { return &RealtimeRiderHandler{hub: hub} }
+func NewRealtimeRiderHandler(h interface{ Subscribe(string) chan string; Unsubscribe(string, chan string) }) *RealtimeRiderHandler { return &RealtimeRiderHandler{hub: h} }
 
 func (h *RealtimeRiderHandler) StreamMe(c *gin.Context) {
     uid, err := middleware.GetUserID(c)

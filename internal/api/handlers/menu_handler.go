@@ -26,7 +26,7 @@ func (h *MenuHandler) CreateCategory(c *gin.Context) {
     restID, err := uuid.Parse(idParam)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req rsvc.CreateCategoryRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     cat, err := h.service.CreateCategory(c.Request.Context(), userID, restID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Category created", cat)
@@ -48,7 +48,7 @@ func (h *MenuHandler) CreateItem(c *gin.Context) {
     restID, err := uuid.Parse(idParam)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req rsvc.CreateItemRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     item, err := h.service.CreateItem(c.Request.Context(), userID, restID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Item created", item)
@@ -99,7 +99,7 @@ func (h *MenuHandler) UpdateItemAvailability(c *gin.Context) {
     itemID, err := uuid.Parse(c.Param("itemId"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
     var req rsvc.UpdateItemAvailabilityRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     item, err := h.service.UpdateItemAvailability(c.Request.Context(), userID, restID, itemID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Availability updated", item)
@@ -113,7 +113,7 @@ func (h *MenuHandler) UpdateItemPrice(c *gin.Context) {
     itemID, err := uuid.Parse(c.Param("itemId"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
     var req rsvc.UpdateItemPriceRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     item, err := h.service.UpdateItemPrice(c.Request.Context(), userID, restID, itemID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Price updated", item)

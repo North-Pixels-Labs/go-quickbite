@@ -20,7 +20,7 @@ func (h *PaymentHandler) InitiatePayment(c *gin.Context) {
     orderID, err := uuid.Parse(c.Param("id"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req psvc.InitiatePaymentRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     resp, err := h.service.InitiatePayment(c.Request.Context(), orderID, userID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Payment initiated", resp)

@@ -5,17 +5,16 @@ import (
     "net/http"
     "sort"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
-    dsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
-    "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
+    discovery "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
     "github.com/North-Pixels-Labs/quick-bite/internal/utils"
     "github.com/gin-gonic/gin"
 )
 
 type DiscoveryHandler struct {
-    service *dsvc.DiscoveryService
+    service *discovery.DiscoveryService
 }
 
-func NewDiscoveryHandler(service *dsvc.DiscoveryService) *DiscoveryHandler {
+func NewDiscoveryHandler(service *discovery.DiscoveryService) *DiscoveryHandler {
     return &DiscoveryHandler{service: service}
 }
 

@@ -22,7 +22,7 @@ func (h *RestaurantHandler) CreateRestaurant(c *gin.Context) {
     userID, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var req rsvc.CreateRestaurantRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     rest, err := h.service.CreateRestaurant(c.Request.Context(), userID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Restaurant created", rest)
@@ -35,7 +35,7 @@ func (h *RestaurantHandler) UpdateRestaurant(c *gin.Context) {
     restID, err := uuid.Parse(idParam)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req rsvc.UpdateRestaurantRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     rest, err := h.service.UpdateRestaurant(c.Request.Context(), userID, restID, &req)
     if err != nil {
         if strings.Contains(err.Error(), "invalid operating_hours") { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }

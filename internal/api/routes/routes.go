@@ -27,6 +27,8 @@ type Router struct {
     favoriteHandler   *handlers.FavoriteHandler
     reviewHandler     *handlers.ReviewHandler
     riderHandler      *handlers.RiderHandler
+    wsHandler         *handlers.WSHandler
+    analyticsHandler  *handlers.AnalyticsHandler
 }
 
 func NewRouter(
@@ -49,6 +51,8 @@ func NewRouter(
     favoriteHandler *handlers.FavoriteHandler,
     reviewHandler *handlers.ReviewHandler,
     riderHandler *handlers.RiderHandler,
+    wsHandler *handlers.WSHandler,
+    analyticsHandler *handlers.AnalyticsHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -70,6 +74,8 @@ func NewRouter(
         favoriteHandler:   favoriteHandler,
         reviewHandler:     reviewHandler,
         riderHandler:      riderHandler,
+        wsHandler:         wsHandler,
+        analyticsHandler:  analyticsHandler,
     }
 }
 
@@ -93,7 +99,9 @@ func (r *Router) Setup(router *gin.Engine) {
         r.setupAdminRoutes(protected)
         r.setupCartRoutes(protected)
         r.setupRealtimeRoutes(protected)
+        r.setupWSRoutes(protected)
         r.setupFinanceRoutes(protected)
+        r.setupAnalyticsRoutes(protected)
         r.setupFavoritesRoutes(protected)
         r.setupRiderRoutes(protected)
         r.setupReviewRoutes(protected)
@@ -142,10 +150,8 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
         rest.GET(":id", r.restaurantHandler.GetRestaurant)
         rest.GET("", r.restaurantHandler.ListOwnerRestaurants)
 
-        rest.GET(":id/menu/categories", r.menuHandler.ListCategories)
         rest.POST(":id/menu/categories", r.menuHandler.CreateCategory)
 
-        rest.GET(":id/menu/items", r.menuHandler.ListItems)
         rest.POST(":id/menu/items", r.menuHandler.CreateItem)
         rest.POST(":id/menu/items/:itemId/image", r.menuHandler.UploadItemImage)
         rest.DELETE(":id/menu/items/:itemId/image", r.menuHandler.DeleteItemImage)
@@ -234,6 +240,11 @@ func (r *Router) setupRealtimeRoutes(rg *gin.RouterGroup) {
     rg.GET("/realtime/riders/me/stream", r.authMiddleware.RequireUserType(models.UserTypeRider), r.realtimeRiderHandler.StreamMe)
 }
 
+func (r *Router) setupWSRoutes(rg *gin.RouterGroup) {
+    rg.GET("/ws/orders/:id", r.wsHandler.OrdersStream)
+    rg.GET("/ws/riders/me", r.authMiddleware.RequireUserType(models.UserTypeRider), r.wsHandler.RiderMeStream)
+}
+
 func (r *Router) setupFinanceRoutes(rg *gin.RouterGroup) {
     admin := rg.Group("/admin")
     admin.Use(r.authMiddleware.RequireUserType(models.UserTypeSuperAdmin))
@@ -275,5 +286,27 @@ func (r *Router) setupRiderRoutes(rg *gin.RouterGroup) {
         rd.GET("/me/shifts", r.riderHandler.ListShifts)
         rd.GET("/me/deliveries/active", r.riderHandler.ActiveDeliveries)
         rd.GET("/me/earnings/summary", r.riderHandler.EarningsSummary)
+    }
+}
+func (r *Router) setupAnalyticsRoutes(rg *gin.RouterGroup) {
+    a := rg.Group("/analytics")
+    {
+        // Admin platform
+        admin := a.Group("/admin")
+        admin.Use(r.authMiddleware.RequireUserType(models.UserTypeSuperAdmin))
+        admin.POST("/aggregate/daily", r.analyticsHandler.AdminAggregateDaily)
+        admin.GET("/platform", r.analyticsHandler.AdminListPlatform)
+        admin.POST("/aggregate/weekly", r.analyticsHandler.AdminAggregateWeekly)
+        admin.GET("/platform/weekly", r.analyticsHandler.AdminListPlatformWeekly)
+        admin.POST("/aggregate/monthly", r.analyticsHandler.AdminAggregateMonthly)
+        admin.GET("/platform/monthly", r.analyticsHandler.AdminListPlatformMonthly)
+
+        // Restaurant owner analytics
+        a.POST("/restaurants/:id/aggregate/daily", r.analyticsHandler.RestaurantAggregateDaily)
+        a.GET("/restaurants/:id/daily", r.analyticsHandler.RestaurantListDaily)
+        a.POST("/restaurants/:id/aggregate/weekly", r.analyticsHandler.RestaurantAggregateWeekly)
+        a.GET("/restaurants/:id/weekly", r.analyticsHandler.RestaurantListWeekly)
+        a.POST("/restaurants/:id/aggregate/monthly", r.analyticsHandler.RestaurantAggregateMonthly)
+        a.GET("/restaurants/:id/monthly", r.analyticsHandler.RestaurantListMonthly)
     }
 }

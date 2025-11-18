@@ -3,10 +3,12 @@ package main
 import (
     "log"
     "os"
+    "time"
 
     "github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/routes"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/swagger"
     "github.com/North-Pixels-Labs/quick-bite/internal/config"
     "github.com/North-Pixels-Labs/quick-bite/internal/database"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
@@ -22,6 +24,9 @@ import (
     finance "github.com/North-Pixels-Labs/quick-bite/internal/services/finance"
     "github.com/North-Pixels-Labs/quick-bite/internal/services/upload"
     rider "github.com/North-Pixels-Labs/quick-bite/internal/services/rider"
+    analytics "github.com/North-Pixels-Labs/quick-bite/internal/services/analytics"
+    swaggerFiles "github.com/swaggo/files"
+    ginSwagger "github.com/swaggo/gin-swagger"
     "github.com/gin-gonic/gin"
 )
 
@@ -68,9 +73,9 @@ func main() {
     riderReqRepo := repositories.NewRiderOrderRequestRepository(database.DB)
     promoRepo := repositories.NewPromotionRepository(database.DB)
     promoUsageRepo := repositories.NewPromotionUsageRepository(database.DB)
-    hub := realtime.NewHub()
+    redisHub := realtime.NewRedisHub(cfg)
     orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo, staffRepo, riderRepo, notifRepo, notifGeneralRepo, emailService, smsService, riderReqRepo, promoRepo, promoUsageRepo)
-    orderService.SetPublisher(func(topic, msg string) { hub.Publish(topic, msg) })
+    orderService.SetPublisher(func(topic, msg string) { redisHub.Publish(topic, msg) })
     paymentRepo := repositories.NewPaymentRepository(database.DB)
     paymentService := payment.NewPaymentService(cfg, orderRepo, paymentRepo)
     settingRepo := repositories.NewSystemSettingRepository(database.DB)
@@ -93,8 +98,9 @@ func main() {
     cartRepo := repositories.NewCartRepository(database.DB)
     cartService := cart.NewCartService(cartRepo, menuRepo)
     cartHandler := handlers.NewCartHandler(cartService)
-    realtimeHandler := handlers.NewRealtimeHandler(hub)
-    realtimeRiderHandler := handlers.NewRealtimeRiderHandler(hub)
+    realtimeHandler := handlers.NewRealtimeHandler(redisHub)
+    realtimeRiderHandler := handlers.NewRealtimeRiderHandler(redisHub)
+    wsHandler := handlers.NewWSHandler(redisHub)
     ledgerRepo := repositories.NewLedgerRepository(database.DB)
     restPayoutRepo := repositories.NewRestaurantPayoutRepository(database.DB)
     riderPayoutRepo := repositories.NewRiderPayoutRepository(database.DB)
@@ -109,6 +115,27 @@ func main() {
     riderService := rider.NewRiderService(riderRepo, riderDocRepo, riderReqRepo, riderShiftRepo, orderRepo)
     riderHandler := handlers.NewRiderHandler(riderService)
     adminHandler := handlers.NewAdminHandler(adminService)
+    oaRepo := repositories.NewOrderAnalyticsRepository(database.DB)
+    saRepo := repositories.NewSummaryAnalyticsRepository(database.DB)
+    analyticsService := analytics.NewAnalyticsService(orderRepo, oaRepo, restaurantRepo, saRepo)
+    analyticsHandler := handlers.NewAnalyticsHandler(analyticsService, restaurantRepo)
+    // Simple daily aggregation scheduler (midnight local time)
+    go func() {
+        for {
+            now := time.Now()
+            next := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
+            dur := next.Sub(now)
+            time.Sleep(dur)
+            dt := time.Now().Add(-24 * time.Hour)
+            _, _ = analyticsService.AggregatePlatformDaily(dt)
+            // Aggregate per verified restaurant
+            if rests, err := restaurantRepo.ListActiveVerifiedWithAddress(); err == nil {
+                for i := range rests {
+                    _, _ = analyticsService.AggregateRestaurantDaily(dt, rests[i].ID)
+                }
+            }
+        }
+    }()
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtService, authService)
@@ -129,13 +156,24 @@ func main() {
 		})
 	})
 
-	// Setup routes
-    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, realtimeRiderHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler)
+    // Setup routes
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, realtimeRiderHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler, wsHandler, analyticsHandler)
     r.Static("/uploads", cfg.Upload.Path)
     if err := os.MkdirAll(cfg.Upload.Path, 0755); err != nil {
         log.Printf("Failed to ensure upload dir: %v", err)
     }
     router.Setup(r)
+
+    r.GET("/openapi.json", func(c *gin.Context) {
+        b, err := swagger.GenerateSpec(r, "QuickBite API", "1.0.0")
+        if err != nil {
+            c.JSON(500, gin.H{"error": err.Error()})
+            return
+        }
+        c.Data(200, "application/json", b)
+    })
+    r.GET("/swagger", func(c *gin.Context) { c.Redirect(302, "/swagger/index.html") })
+    r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/openapi.json")))
 
 	// Start server
 	log.Printf("Server starting on port %s", cfg.Server.Port)

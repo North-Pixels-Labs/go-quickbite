@@ -3,13 +3,12 @@ package handlers
 import (
     "fmt"
     "io"
-    "github.com/North-Pixels-Labs/quick-bite/internal/services/realtime"
     "github.com/gin-gonic/gin"
 )
 
-type RealtimeHandler struct { hub *realtime.Hub }
+type RealtimeHandler struct { hub interface{ Subscribe(string) chan string; Unsubscribe(string, chan string) } }
 
-func NewRealtimeHandler(hub *realtime.Hub) *RealtimeHandler { return &RealtimeHandler{hub: hub} }
+func NewRealtimeHandler(h interface{ Subscribe(string) chan string; Unsubscribe(string, chan string) }) *RealtimeHandler { return &RealtimeHandler{hub: h} }
 
 func (h *RealtimeHandler) StreamOrder(c *gin.Context) {
     c.Header("Content-Type", "text/event-stream")
