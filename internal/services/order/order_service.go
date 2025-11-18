@@ -22,13 +22,14 @@ type OrderService struct {
     staffRepo  *repositories.RestaurantStaffRepository
     riderRepo  *repositories.RiderRepository
     notifRepo  *repositories.OrderNotificationRepository
+    notifGeneralRepo *repositories.NotificationRepository
     email      *notification.EmailService
     sms        *notification.SMSService
     riderReqRepo *repositories.RiderOrderRequestRepository
 }
 
-func NewOrderService(cfg *config.Config, userRepo *repositories.UserRepository, restaurantRepo *repositories.RestaurantRepository, menuRepo *repositories.MenuRepository, optionRepo *repositories.MenuOptionRepository, orderRepo *repositories.OrderRepository, staffRepo *repositories.RestaurantStaffRepository, riderRepo *repositories.RiderRepository, notifRepo *repositories.OrderNotificationRepository, email *notification.EmailService, sms *notification.SMSService, riderReqRepo *repositories.RiderOrderRequestRepository) *OrderService {
-    return &OrderService{cfg: cfg, userRepo: userRepo, restaurantRepo: restaurantRepo, menuRepo: menuRepo, optionRepo: optionRepo, orderRepo: orderRepo, staffRepo: staffRepo, riderRepo: riderRepo, notifRepo: notifRepo, email: email, sms: sms, riderReqRepo: riderReqRepo}
+func NewOrderService(cfg *config.Config, userRepo *repositories.UserRepository, restaurantRepo *repositories.RestaurantRepository, menuRepo *repositories.MenuRepository, optionRepo *repositories.MenuOptionRepository, orderRepo *repositories.OrderRepository, staffRepo *repositories.RestaurantStaffRepository, riderRepo *repositories.RiderRepository, notifRepo *repositories.OrderNotificationRepository, notifGeneralRepo *repositories.NotificationRepository, email *notification.EmailService, sms *notification.SMSService, riderReqRepo *repositories.RiderOrderRequestRepository) *OrderService {
+    return &OrderService{cfg: cfg, userRepo: userRepo, restaurantRepo: restaurantRepo, menuRepo: menuRepo, optionRepo: optionRepo, orderRepo: orderRepo, staffRepo: staffRepo, riderRepo: riderRepo, notifRepo: notifRepo, notifGeneralRepo: notifGeneralRepo, email: email, sms: sms, riderReqRepo: riderReqRepo}
 }
 
 type CreateOrderItem struct {
@@ -191,23 +192,20 @@ func ptrStr(s string) *string { return &s }
 
 func (s *OrderService) notifyStatusChange(order *models.Order, status string) {
     _ = s.notifRepo.Create(&models.OrderNotification{OrderID: order.ID, RecipientID: order.CustomerID, RecipientType: "customer", NotificationType: "order_" + status, Channel: "in_app", Status: "pending", Message: "Order status changed to " + status})
+    _ = s.notifGeneralRepo.Create(&models.Notification{UserID: order.CustomerID, Type: "order_status", Title: "Order " + order.OrderNumber + " " + status, Message: "Order status changed to " + status})
     if u, err := s.userRepo.FindByID(order.CustomerID); err == nil {
         _ = s.sms.SendOrderNotification(context.Background(), u.Phone, order.OrderNumber, status)
         if status == "confirmed" { _ = s.email.SendOrderConfirmation(context.Background(), u.Email, order.OrderNumber) }
     }
-    // Restaurant owner notification
     rest, err := s.restaurantRepo.FindByID(order.RestaurantID)
     if err == nil {
         _ = s.notifRepo.Create(&models.OrderNotification{OrderID: order.ID, RecipientID: rest.OwnerID, RecipientType: "restaurant", NotificationType: "order_" + status, Channel: "in_app", Status: "pending", Message: "Order status changed to " + status})
+        _ = s.notifGeneralRepo.Create(&models.Notification{UserID: rest.OwnerID, Type: "order_status", Title: "Order " + order.OrderNumber + " " + status, Message: "Order status changed to " + status})
     }
-    // Rider notification when picked_up/out_for_delivery
     if order.RiderID != nil && (status == "picked_up" || status == "out_for_delivery") {
         rd := *order.RiderID
-        // We don't have UserID here; notifications table expects recipient user_id
-        // For this demo, we skip rider user id lookup and rely on in-app channel via recipient id mismatch
-        _ = rd // placeholder
+        _ = rd
     }
-    // Optionally send email/SMS via services
 }
 
 func (s *OrderService) CreateAssignmentRequests(ctx context.Context, actorID, orderID uuid.UUID) error {
@@ -249,6 +247,7 @@ func (s *OrderService) CreateAssignmentRequests(ctx context.Context, actorID, or
             msg := fmt.Sprintf("New delivery: #%s from %s, distance %.1fkm", order.OrderNumber, rest.Name, d)
             _ = s.notifRepo.Create(&models.OrderNotification{OrderID: order.ID, RecipientID: rd.UserID, RecipientType: "rider", NotificationType: "new_delivery", Channel: "in_app", Status: "sent", Message: msg, SentAt: timePtr(time.Now())})
             _ = s.sms.SendCustomMessageDebounced(context.Background(), u.Phone, msg, 30*time.Second)
+            _ = s.notifGeneralRepo.Create(&models.Notification{UserID: rd.UserID, Type: "new_delivery", Title: "New delivery request", Message: msg})
         }
         count++
         if count >= 10 { break }
@@ -278,4 +277,29 @@ func (s *OrderService) AcceptAssignment(ctx context.Context, riderUserID, orderI
     if err := s.orderRepo.Update(order); err != nil { return nil, err }
     s.notifyStatusChange(order, "picked_up")
     return order, nil
+}
+
+func (s *OrderService) ListStatusHistory(ctx context.Context, actorID, orderID uuid.UUID) ([]models.OrderStatusHistory, error) {
+    order, err := s.orderRepo.FindByID(orderID)
+    if err != nil { return nil, err }
+    actor, err := s.userRepo.FindByID(actorID)
+    if err != nil { return nil, err }
+    allowed := false
+    switch actor.UserType {
+    case models.UserTypeCustomer:
+        allowed = order.CustomerID == actorID
+    case models.UserTypeRestaurantOwner:
+        rest, e := s.restaurantRepo.FindByID(order.RestaurantID)
+        if e == nil && rest.OwnerID == actorID { allowed = true }
+    case models.UserTypeRestaurantStaff:
+        ok, _ := s.staffRepo.ExistsForUserAndRestaurant(actorID, order.RestaurantID)
+        allowed = ok
+    case models.UserTypeRider:
+        if order.RiderID != nil {
+            rd, e := s.riderRepo.FindByUserID(actorID)
+            if e == nil && *order.RiderID == rd.ID { allowed = true }
+        }
+    }
+    if !allowed { return nil, fmt.Errorf("forbidden") }
+    return s.orderRepo.ListStatusHistory(orderID)
 }

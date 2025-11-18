@@ -11,7 +11,7 @@ type PaymentMethod struct {
     UserID    uuid.UUID `gorm:"type:uuid;index;not null" json:"user_id"`
     Type      string    `gorm:"type:varchar(30);not null" json:"type"`
     Provider  string    `gorm:"type:varchar(50);not null" json:"provider"`
-    ProviderPaymentMethodID string `gorm:"type:varchar(255);not null" json:"provider_payment_method_id"`
+    ProviderPaymentMethodID *string `gorm:"type:varchar(255)" json:"provider_payment_method_id,omitempty"`
     PhoneNumber *string  `gorm:"type:varchar(20)" json:"phone_number,omitempty"`
     Network     *string  `gorm:"type:varchar(20)" json:"network,omitempty"`
     LastFourDigits *string `gorm:"type:varchar(4)" json:"last_four_digits,omitempty"`

@@ -30,6 +30,12 @@ func (r *OrderRepository) AddStatusHistory(h *models.OrderStatusHistory) error {
     return r.db.Create(h).Error
 }
 
+func (r *OrderRepository) ListStatusHistory(orderID uuid.UUID) ([]models.OrderStatusHistory, error) {
+    var hs []models.OrderStatusHistory
+    if err := r.db.Where("order_id = ?", orderID).Order("created_at ASC").Find(&hs).Error; err != nil { return nil, err }
+    return hs, nil
+}
+
 func (r *OrderRepository) Update(order *models.Order) error {
     return r.db.Save(order).Error
 }

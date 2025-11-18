@@ -59,8 +59,9 @@ func main() {
     orderRepo := repositories.NewOrderRepository(database.DB)
     riderRepo := repositories.NewRiderRepository(database.DB)
     notifRepo := repositories.NewOrderNotificationRepository(database.DB)
+    notifGeneralRepo := repositories.NewNotificationRepository(database.DB)
     riderReqRepo := repositories.NewRiderOrderRequestRepository(database.DB)
-    orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo, staffRepo, riderRepo, notifRepo, emailService, smsService, riderReqRepo)
+    orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo, staffRepo, riderRepo, notifRepo, notifGeneralRepo, emailService, smsService, riderReqRepo)
     paymentRepo := repositories.NewPaymentRepository(database.DB)
     paymentService := payment.NewPaymentService(cfg, orderRepo, paymentRepo)
 
@@ -75,6 +76,8 @@ func main() {
     discoveryHandler := handlers.NewDiscoveryHandler(discoveryService)
     orderHandler := handlers.NewOrderHandler(orderService)
     paymentHandler := handlers.NewPaymentHandler(paymentService)
+    notificationService := notification.NewNotificationService(notifGeneralRepo)
+    notificationHandler := handlers.NewNotificationHandler(notificationService)
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtService, authService)
@@ -96,7 +99,7 @@ func main() {
 	})
 
 	// Setup routes
-    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler)
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler)
     r.Static("/uploads", cfg.Upload.Path)
     if err := os.MkdirAll(cfg.Upload.Path, 0755); err != nil {
         log.Printf("Failed to ensure upload dir: %v", err)

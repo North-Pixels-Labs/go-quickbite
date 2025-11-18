@@ -17,6 +17,7 @@ type Router struct {
     discoveryHandler  *handlers.DiscoveryHandler
     orderHandler      *handlers.OrderHandler
     paymentHandler    *handlers.PaymentHandler
+    notificationHandler *handlers.NotificationHandler
 }
 
 func NewRouter(
@@ -30,6 +31,7 @@ func NewRouter(
     discoveryHandler *handlers.DiscoveryHandler,
     orderHandler *handlers.OrderHandler,
     paymentHandler *handlers.PaymentHandler,
+    notificationHandler *handlers.NotificationHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -42,6 +44,7 @@ func NewRouter(
         discoveryHandler:  discoveryHandler,
         orderHandler:      orderHandler,
         paymentHandler:    paymentHandler,
+        notificationHandler: notificationHandler,
     }
 }
 
@@ -61,6 +64,7 @@ func (r *Router) Setup(router *gin.Engine) {
     {
         r.setupRestaurantRoutes(protected)
         r.setupOrderRoutes(protected)
+        r.setupNotificationRoutes(protected)
     }
 }
 
@@ -138,6 +142,7 @@ func (r *Router) setupOrderRoutes(rg *gin.RouterGroup) {
     rg.POST("/orders/:id/payments", r.paymentHandler.InitiatePayment)
     rg.POST("/orders/:id/assignments", r.orderHandler.CreateAssignments)
     rg.POST("/orders/:id/assignments/accept", r.orderHandler.AcceptAssignment)
+    rg.GET("/orders/:id/status-history", r.orderHandler.ListStatusHistory)
 }
 
 func (r *Router) setupDiscoveryRoutes(rg *gin.RouterGroup) {
@@ -152,4 +157,12 @@ func (r *Router) setupDiscoveryRoutes(rg *gin.RouterGroup) {
 func (r *Router) setupPublicMenuRoutes(rg *gin.RouterGroup) {
     rg.GET("/restaurants/:id/menu/categories", r.menuHandler.ListCategories)
     rg.GET("/restaurants/:id/menu/items", r.menuHandler.ListItems)
+}
+
+func (r *Router) setupNotificationRoutes(rg *gin.RouterGroup) {
+    n := rg.Group("/notifications")
+    {
+        n.GET("", r.notificationHandler.List)
+        n.POST(":id/read", r.notificationHandler.MarkRead)
+    }
 }

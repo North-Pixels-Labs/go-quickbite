@@ -69,3 +69,13 @@ func (h *OrderHandler) AcceptAssignment(c *gin.Context) {
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Assignment accepted", order)
 }
+
+func (h *OrderHandler) ListStatusHistory(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    hs, err := h.service.ListStatusHistory(c.Request.Context(), userID, id)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Status history", hs)
+}
