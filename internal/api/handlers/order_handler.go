@@ -51,6 +51,18 @@ func (h *OrderHandler) ConfirmDeliveryWithCode(c *gin.Context) {
     utils.SuccessResponse(c, http.StatusOK, "Delivery confirmed", order)
 }
 
+func (h *OrderHandler) ConfirmDeliveryWithQR(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    var req struct{ QR string `json:"qr" binding:"required"` }
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    order, err := h.service.ConfirmDeliveryWithQR(c.Request.Context(), userID, id, req.QR)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Delivery confirmed", order)
+}
+
 func (h *OrderHandler) CreateAssignments(c *gin.Context) {
     userID, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }

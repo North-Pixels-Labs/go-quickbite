@@ -21,6 +21,7 @@ import (
     realtime "github.com/North-Pixels-Labs/quick-bite/internal/services/realtime"
     finance "github.com/North-Pixels-Labs/quick-bite/internal/services/finance"
     "github.com/North-Pixels-Labs/quick-bite/internal/services/upload"
+    rider "github.com/North-Pixels-Labs/quick-bite/internal/services/rider"
     "github.com/gin-gonic/gin"
 )
 
@@ -102,6 +103,9 @@ func main() {
     favoriteHandler := handlers.NewFavoriteHandler(favoriteRepo)
     reviewRepo := repositories.NewReviewRepository(database.DB)
     reviewHandler := handlers.NewReviewHandler(reviewRepo, restaurantRepo, riderRepo)
+    riderDocRepo := repositories.NewRiderDocumentRepository(database.DB)
+    riderService := rider.NewRiderService(riderRepo, riderDocRepo, riderReqRepo)
+    riderHandler := handlers.NewRiderHandler(riderService)
     adminHandler := handlers.NewAdminHandler(adminService)
 
 	// Initialize middleware
@@ -124,7 +128,7 @@ func main() {
 	})
 
 	// Setup routes
-    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, financeHandler, favoriteHandler, reviewHandler)
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler)
     r.Static("/uploads", cfg.Upload.Path)
     if err := os.MkdirAll(cfg.Upload.Path, 0755); err != nil {
         log.Printf("Failed to ensure upload dir: %v", err)

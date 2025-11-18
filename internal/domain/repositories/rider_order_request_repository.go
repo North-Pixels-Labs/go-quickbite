@@ -28,3 +28,17 @@ func (r *RiderOrderRequestRepository) ExistsAccepted(orderID uuid.UUID) (bool, e
     if err := r.db.Model(&models.RiderOrderRequest{}).Where("order_id = ? AND status = ?", orderID, "accepted").Count(&count).Error; err != nil { return false, err }
     return count > 0, nil
 }
+
+func (r *RiderOrderRequestRepository) ListForRider(riderID uuid.UUID) ([]models.RiderOrderRequest, error) {
+    var list []models.RiderOrderRequest
+    if err := r.db.Where("rider_id = ?", riderID).Order("sent_at DESC").Find(&list).Error; err != nil { return nil, err }
+    return list, nil
+}
+
+func (r *RiderOrderRequestRepository) MarkViewed(orderID, riderID uuid.UUID) error {
+    return r.db.Model(&models.RiderOrderRequest{}).Where("order_id = ? AND rider_id = ?", orderID, riderID).Update("status", "viewed").Error
+}
+
+func (r *RiderOrderRequestRepository) Decline(orderID, riderID uuid.UUID) error {
+    return r.db.Model(&models.RiderOrderRequest{}).Where("order_id = ? AND rider_id = ?", orderID, riderID).Update("status", "declined").Error
+}

@@ -222,6 +222,22 @@ func (s *OrderService) ConfirmDeliveryWithCode(ctx context.Context, riderUserID 
     return order, nil
 }
 
+func (s *OrderService) ConfirmDeliveryWithQR(ctx context.Context, riderUserID uuid.UUID, orderID uuid.UUID, qr string) (*models.Order, error) {
+    order, err := s.orderRepo.FindByID(orderID)
+    if err != nil { return nil, err }
+    rd, err := s.riderRepo.FindByUserID(riderUserID)
+    if err != nil { return nil, err }
+    if order.RiderID == nil || *order.RiderID != rd.ID { return nil, fmt.Errorf("forbidden") }
+    if qr != order.QRCode { return nil, fmt.Errorf("invalid qr") }
+    order.Status = "delivered"
+    now := time.Now()
+    order.DeliveredAt = &now
+    order.DeliveryConfirmedBy = ptrStr("qr_scan")
+    if err := s.orderRepo.Update(order); err != nil { return nil, err }
+    _ = s.orderRepo.AddStatusHistory(&models.OrderStatusHistory{OrderID: order.ID, Status: "delivered"})
+    return order, nil
+}
+
 func ptrStr(s string) *string { return &s }
 
 func (s *OrderService) notifyStatusChange(order *models.Order, status string) {

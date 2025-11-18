@@ -25,6 +25,7 @@ type Router struct {
     financeHandler    *handlers.FinanceHandler
     favoriteHandler   *handlers.FavoriteHandler
     reviewHandler     *handlers.ReviewHandler
+    riderHandler      *handlers.RiderHandler
 }
 
 func NewRouter(
@@ -45,6 +46,7 @@ func NewRouter(
     financeHandler *handlers.FinanceHandler,
     favoriteHandler *handlers.FavoriteHandler,
     reviewHandler *handlers.ReviewHandler,
+    riderHandler *handlers.RiderHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -64,6 +66,7 @@ func NewRouter(
         financeHandler:    financeHandler,
         favoriteHandler:   favoriteHandler,
         reviewHandler:     reviewHandler,
+        riderHandler:      riderHandler,
     }
 }
 
@@ -89,6 +92,7 @@ func (r *Router) Setup(router *gin.Engine) {
         r.setupRealtimeRoutes(protected)
         r.setupFinanceRoutes(protected)
         r.setupFavoritesRoutes(protected)
+        r.setupRiderRoutes(protected)
         r.setupReviewRoutes(protected)
     }
 }
@@ -164,6 +168,7 @@ func (r *Router) setupOrderRoutes(rg *gin.RouterGroup) {
     rg.POST("/orders", r.orderHandler.CreateOrder)
     rg.PUT("/orders/:id/status", r.orderHandler.UpdateStatus)
     rg.POST("/orders/:id/confirm-delivery/code", r.orderHandler.ConfirmDeliveryWithCode)
+    rg.POST("/orders/:id/confirm-delivery/qr", r.orderHandler.ConfirmDeliveryWithQR)
     rg.POST("/orders/:id/payments", r.paymentHandler.InitiatePayment)
     rg.POST("/orders/:id/assignments", r.orderHandler.CreateAssignments)
     rg.POST("/orders/:id/assignments/accept", r.orderHandler.AcceptAssignment)
@@ -246,4 +251,19 @@ func (r *Router) setupFavoritesRoutes(rg *gin.RouterGroup) {
 
 func (r *Router) setupReviewRoutes(rg *gin.RouterGroup) {
     rg.POST("/reviews", r.reviewHandler.Create)
+}
+func (r *Router) setupRiderRoutes(rg *gin.RouterGroup) {
+    rd := rg.Group("/riders")
+    rd.Use(r.authMiddleware.RequireUserType(models.UserTypeRider))
+    {
+        rd.GET("/me", r.riderHandler.Me)
+        rd.PUT("/me/online", r.riderHandler.SetOnline)
+        rd.PUT("/me/availability", r.riderHandler.SetAvailable)
+        rd.PUT("/me/location", r.riderHandler.UpdateLocation)
+        rd.POST("/me/documents", r.riderHandler.AddDocument)
+        rd.GET("/me/documents", r.riderHandler.ListDocuments)
+        rd.GET("/me/requests", r.riderHandler.ListRequests)
+        rd.PUT("/me/requests/:id/viewed", r.riderHandler.MarkRequestViewed)
+        rd.PUT("/me/requests/:id/decline", r.riderHandler.DeclineRequest)
+    }
 }
