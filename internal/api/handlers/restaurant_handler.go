@@ -2,6 +2,7 @@ package handlers
 
 import (
     "net/http"
+    "strings"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
     rsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/restaurant"
     "github.com/North-Pixels-Labs/quick-bite/internal/utils"
@@ -36,7 +37,10 @@ func (h *RestaurantHandler) UpdateRestaurant(c *gin.Context) {
     var req rsvc.UpdateRestaurantRequest
     if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     rest, err := h.service.UpdateRestaurant(c.Request.Context(), userID, restID, &req)
-    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    if err != nil {
+        if strings.Contains(err.Error(), "invalid operating_hours") { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+        utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return
+    }
     utils.SuccessResponse(c, http.StatusOK, "Restaurant updated", rest)
 }
 

@@ -7,6 +7,7 @@ import (
     "os"
     "path/filepath"
     "strings"
+    "encoding/json"
     "github.com/North-Pixels-Labs/quick-bite/internal/config"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/models"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
@@ -216,12 +217,46 @@ func (s *RestaurantService) UpdateRestaurant(ctx context.Context, ownerID, resta
     if req.DeliveryFee != nil { rest.DeliveryFee = *req.DeliveryFee }
     if req.MinimumOrder != nil { rest.MinimumOrder = *req.MinimumOrder }
     if req.EstimatedDeliveryTime != nil { rest.EstimatedDeliveryTime = *req.EstimatedDeliveryTime }
-    if req.OperatingHours != nil { rest.OperatingHours = req.OperatingHours }
+    if req.OperatingHours != nil {
+        if err := validateOperatingHoursJSON(*req.OperatingHours); err != nil { return nil, errors.New("invalid operating_hours") }
+        rest.OperatingHours = req.OperatingHours
+    }
     if req.IsActive != nil { rest.IsActive = *req.IsActive }
     if err := s.restaurantRepo.Update(rest); err != nil {
         return nil, err
     }
     return rest, nil
+}
+
+type dayRange struct { Open string `json:"open"`; Close string `json:"close"` }
+var validDays = map[string]struct{}{ "sunday":{}, "monday":{}, "tuesday":{}, "wednesday":{}, "thursday":{}, "friday":{}, "saturday":{} }
+
+func validateOperatingHoursJSON(raw string) error {
+    var m map[string][]dayRange
+    if err := json.Unmarshal([]byte(raw), &m); err != nil { return err }
+    for k, arr := range m {
+        if _, ok := validDays[strings.ToLower(k)]; !ok { return errors.New("invalid day") }
+        for _, dr := range arr {
+            if !isValidHM(dr.Open) || !isValidHM(dr.Close) { return errors.New("invalid time") }
+            oh, om := splitHM(dr.Open); ch, cm := splitHM(dr.Close)
+            if ch < oh || (ch == oh && cm <= om) { return errors.New("close must be after open") }
+        }
+    }
+    return nil
+}
+
+func isValidHM(s string) bool {
+    if len(s) != 5 || s[2] != ':' { return false }
+    oh, om := splitHM(s)
+    if oh < 0 || oh > 23 || om < 0 || om > 59 { return false }
+    return true
+}
+
+func splitHM(s string) (int, int) {
+    h := 0; m := 0
+    for i := 0; i < 2; i++ { h = h*10 + int(s[i]-'0') }
+    for i := 3; i < 5; i++ { m = m*10 + int(s[i]-'0') }
+    return h, m
 }
 
 type CreateCategoryRequest struct {
