@@ -1,6 +1,7 @@
 package handlers
 
 import (
+    "io"
     "net/http"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
     psvc "github.com/North-Pixels-Labs/quick-bite/internal/services/payment"
@@ -23,4 +24,14 @@ func (h *PaymentHandler) InitiatePayment(c *gin.Context) {
     resp, err := h.service.InitiatePayment(c.Request.Context(), orderID, userID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Payment initiated", resp)
+}
+
+func (h *PaymentHandler) PaystackWebhook(c *gin.Context) {
+    sig := c.GetHeader("X-Paystack-Signature")
+    body, err := io.ReadAll(c.Request.Body)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid body"); return }
+    if err := h.service.HandlePaystackWebhook(c.Request.Context(), body, sig); err != nil {
+        utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return
+    }
+    utils.SuccessResponse(c, http.StatusOK, "Webhook processed", nil)
 }

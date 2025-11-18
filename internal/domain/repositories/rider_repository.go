@@ -21,3 +21,18 @@ func (r *RiderRepository) ListOnlineAvailable() ([]models.Rider, error) {
     if err := r.db.Where("is_online = ? AND is_available = ?", true, true).Find(&list).Error; err != nil { return nil, err }
     return list, nil
 }
+
+func (r *RiderRepository) ListAvailableWithinRestaurantZones(restaurantID uuid.UUID) ([]models.Rider, error) {
+    var list []models.Rider
+    err := r.db.
+        Table("riders").
+        Select("riders.*").
+        Joins("JOIN delivery_zones dz ON dz.restaurant_id = ? AND dz.is_active = ?", restaurantID, true).
+        Where("riders.is_online = ? AND riders.is_available = ?", true, true).
+        Where("riders.current_latitude IS NOT NULL AND riders.current_longitude IS NOT NULL").
+        Where("ST_Contains(ST_SetSRID(ST_GeomFromGeoJSON(dz.polygon_coordinates), 4326), ST_SetSRID(ST_Point(riders.current_longitude, riders.current_latitude), 4326))").
+        Group("riders.id").
+        Find(&list).Error
+    if err != nil { return nil, err }
+    return list, nil
+}

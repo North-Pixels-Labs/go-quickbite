@@ -53,6 +53,7 @@ func (r *Router) Setup(router *gin.Engine) {
     r.setupAuthRoutes(v1)
     r.setupDiscoveryRoutes(v1)
     r.setupPublicMenuRoutes(v1)
+    v1.POST("/webhooks/paystack", r.paymentHandler.PaystackWebhook)
 
     // Protected routes (require authentication)
     protected := v1.Group("")

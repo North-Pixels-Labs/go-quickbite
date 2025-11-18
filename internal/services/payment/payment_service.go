@@ -2,6 +2,10 @@ package payment
 
 import (
     "context"
+    "crypto/hmac"
+    "crypto/sha512"
+    "encoding/hex"
+    "encoding/json"
     "fmt"
     "time"
     "github.com/North-Pixels-Labs/quick-bite/internal/config"
@@ -45,6 +49,8 @@ func (s *PaymentService) InitiatePayment(ctx context.Context, orderID uuid.UUID,
     if err := s.paymentRepo.CreatePayment(p); err != nil { return nil, err }
 
     ref := fmt.Sprintf("QB-PAY-%d", time.Now().UnixNano())
+    p.ProviderTransactionID = &ref
+    _ = s.paymentRepo.UpdatePayment(p)
     amountInBase := order.TotalAmount * 100
     if req.Type == "card" {
         initReq := &payments.InitializeTxnRequest{Email: order.CustomerID.String()+"@quickbite.local", Amount: amountInBase, Currency: "GHS", Reference: ref}
@@ -65,3 +71,30 @@ func (s *PaymentService) InitiatePayment(ctx context.Context, orderID uuid.UUID,
 }
 
 func ptrTime(t time.Time) *time.Time { return &t }
+func (s *PaymentService) HandlePaystackWebhook(ctx context.Context, body []byte, signature string) error {
+    mac := hmac.New(sha512.New, []byte(s.cfg.Paystack.SecretKey))
+    mac.Write(body)
+    expected := hex.EncodeToString(mac.Sum(nil))
+    if signature != expected { return fmt.Errorf("invalid signature") }
+    var payload struct {
+        Event string `json:"event"`
+        Data  struct {
+            Reference string `json:"reference"`
+            Status    string `json:"status"`
+            ID        int64  `json:"id"`
+        } `json:"data"`
+    }
+    if err := json.Unmarshal(body, &payload); err != nil { return err }
+    p, err := s.paymentRepo.FindByProviderReference(payload.Data.Reference)
+    if err != nil { return err }
+    switch payload.Data.Status {
+    case "success", "successful":
+        p.Status = "successful"
+    case "failed", "error":
+        p.Status = "failed"
+    default:
+        p.Status = payload.Data.Status
+    }
+    p.ProcessedAt = ptrTime(time.Now())
+    return s.paymentRepo.UpdatePayment(p)
+}

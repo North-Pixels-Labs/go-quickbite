@@ -223,8 +223,14 @@ func (s *OrderService) CreateAssignmentRequests(ctx context.Context, actorID, or
         exists, _ := s.staffRepo.ExistsForUserAndRestaurant(actorID, rest.ID)
         if !exists { return fmt.Errorf("forbidden") }
     }
-    riders, err := s.riderRepo.ListOnlineAvailable()
+    // Prefer candidates within defined delivery zones
+    var riders []models.Rider
+    riders, err = s.riderRepo.ListAvailableWithinRestaurantZones(rest.ID)
     if err != nil { return err }
+    if len(riders) == 0 {
+        riders, err = s.riderRepo.ListOnlineAvailable()
+        if err != nil { return err }
+    }
     // Use restaurant address location
     if rest.Address.Latitude == nil || rest.Address.Longitude == nil { return nil }
     lat := *rest.Address.Latitude
@@ -237,17 +243,20 @@ func (s *OrderService) CreateAssignmentRequests(ctx context.Context, actorID, or
         // create request
         req := &models.RiderOrderRequest{OrderID: order.ID, RiderID: rd.ID, Status: "sent", SentAt: time.Now(), ExpiresAt: time.Now().Add(2 * time.Minute)}
         _ = s.riderReqRepo.Create(req)
-        // notify rider by SMS
+        // notify rider via in-app notification and SMS (debounced)
         // get rider phone from user
         if u, err := s.userRepo.FindByID(rd.UserID); err == nil {
             msg := fmt.Sprintf("New delivery: #%s from %s, distance %.1fkm", order.OrderNumber, rest.Name, d)
-            _ = s.sms.SendCustomMessage(context.Background(), u.Phone, msg)
+            _ = s.notifRepo.Create(&models.OrderNotification{OrderID: order.ID, RecipientID: rd.UserID, RecipientType: "rider", NotificationType: "new_delivery", Channel: "in_app", Status: "sent", Message: msg, SentAt: timePtr(time.Now())})
+            _ = s.sms.SendCustomMessageDebounced(context.Background(), u.Phone, msg, 30*time.Second)
         }
         count++
         if count >= 10 { break }
     }
     return nil
 }
+
+func timePtr(t time.Time) *time.Time { return &t }
 
 func (s *OrderService) AcceptAssignment(ctx context.Context, riderUserID, orderID uuid.UUID) (*models.Order, error) {
     order, err := s.orderRepo.FindByID(orderID)

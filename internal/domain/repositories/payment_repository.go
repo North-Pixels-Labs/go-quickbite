@@ -18,3 +18,9 @@ func (r *PaymentRepository) FindPaymentByID(id uuid.UUID) (*models.Payment, erro
     if err := r.db.First(&p, "id = ?", id).Error; err != nil { return nil, err }
     return &p, nil
 }
+
+func (r *PaymentRepository) FindByProviderReference(ref string) (*models.Payment, error) {
+    var p models.Payment
+    if err := r.db.First(&p, "provider_transaction_id = ?", ref).Error; err != nil { return nil, err }
+    return &p, nil
+}
