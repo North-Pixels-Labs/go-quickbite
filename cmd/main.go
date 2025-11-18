@@ -8,6 +8,7 @@ import (
     "github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/routes"
+    "github.com/North-Pixels-Labs/quick-bite/internal/api/swagger"
     "github.com/North-Pixels-Labs/quick-bite/internal/config"
     "github.com/North-Pixels-Labs/quick-bite/internal/database"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
@@ -24,6 +25,8 @@ import (
     "github.com/North-Pixels-Labs/quick-bite/internal/services/upload"
     rider "github.com/North-Pixels-Labs/quick-bite/internal/services/rider"
     analytics "github.com/North-Pixels-Labs/quick-bite/internal/services/analytics"
+    swaggerFiles "github.com/swaggo/files"
+    ginSwagger "github.com/swaggo/gin-swagger"
     "github.com/gin-gonic/gin"
 )
 
@@ -160,6 +163,16 @@ func main() {
         log.Printf("Failed to ensure upload dir: %v", err)
     }
     router.Setup(r)
+
+    r.GET("/swagger/swagger.json", func(c *gin.Context) {
+        b, err := swagger.GenerateSpec(r, "QuickBite API", "1.0.0")
+        if err != nil {
+            c.JSON(500, gin.H{"error": err.Error()})
+            return
+        }
+        c.Data(200, "application/json", b)
+    })
+    r.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler, ginSwagger.URL("/swagger/swagger.json")))
 
 	// Start server
 	log.Printf("Server starting on port %s", cfg.Server.Port)
