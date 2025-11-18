@@ -20,7 +20,7 @@ func (h *ReviewHandler) Create(c *gin.Context) {
     uid, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var r createReviewReq
-    if err := c.ShouldBindJSON(&r); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&r); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     oid, err := uuid.Parse(r.OrderID)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid order_id"); return }
     rid, err := uuid.Parse(r.RevieweeID)

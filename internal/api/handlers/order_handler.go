@@ -21,7 +21,7 @@ func (h *OrderHandler) CreateOrder(c *gin.Context) {
     userID, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var req osvc.CreateOrderRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     resp, err := h.service.CreateOrder(c.Request.Context(), userID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Order created", resp)
@@ -33,7 +33,7 @@ func (h *OrderHandler) UpdateStatus(c *gin.Context) {
     id, err := uuid.Parse(c.Param("id"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req struct{ Status string `json:"status" binding:"required"` }
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     order, err := h.service.UpdateStatus(c.Request.Context(), userID, id, req.Status)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Order updated", order)
@@ -45,7 +45,7 @@ func (h *OrderHandler) ConfirmDeliveryWithCode(c *gin.Context) {
     id, err := uuid.Parse(c.Param("id"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req struct{ Code string `json:"code" binding:"required,len=4"` }
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     order, err := h.service.ConfirmDeliveryWithCode(c.Request.Context(), userID, id, req.Code)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Delivery confirmed", order)
@@ -57,7 +57,7 @@ func (h *OrderHandler) ConfirmDeliveryWithQR(c *gin.Context) {
     id, err := uuid.Parse(c.Param("id"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req struct{ QR string `json:"qr" binding:"required"` }
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     order, err := h.service.ConfirmDeliveryWithQR(c.Request.Context(), userID, id, req.QR)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Delivery confirmed", order)

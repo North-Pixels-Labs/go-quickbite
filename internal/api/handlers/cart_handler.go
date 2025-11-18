@@ -25,7 +25,7 @@ func (h *CartHandler) AddItem(c *gin.Context) {
     uid, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var req cs.AddItemRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     item, err := h.service.AddItem(c.Request.Context(), uid, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Item added", item)
@@ -37,7 +37,7 @@ func (h *CartHandler) UpdateItem(c *gin.Context) {
     itemID, err := uuid.Parse(c.Param("itemId"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
     var req cs.UpdateItemRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     item, err := h.service.UpdateItem(c.Request.Context(), uid, itemID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Item updated", item)

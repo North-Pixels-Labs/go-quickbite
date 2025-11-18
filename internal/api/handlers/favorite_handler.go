@@ -27,9 +27,9 @@ func (h *FavoriteHandler) AddRestaurant(c *gin.Context) {
     uid, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var r favReq
-    if err := c.ShouldBindJSON(&r); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
-    rid, err := uuid.Parse(r.RestaurantID)
-    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid restaurant_id"); return }
+    if bindErr := c.ShouldBindJSON(&r); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
+    rid, parseErr := uuid.Parse(r.RestaurantID)
+    if parseErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid restaurant_id"); return }
     if err := h.repo.AddRestaurant(uid, rid); err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Added", nil)
 }

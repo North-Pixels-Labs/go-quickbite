@@ -28,28 +28,28 @@ func MigrateTokenHash() error {
 		log.Println("Migrating refresh_tokens table...")
 
 		// Drop old data (tokens need to be re-issued anyway since we can't hash existing ones)
-		if err := DB.Exec("TRUNCATE TABLE refresh_tokens CASCADE").Error; err != nil {
-			log.Printf("Warning: Could not truncate refresh_tokens: %v", err)
-		}
+        if execErr := DB.Exec("TRUNCATE TABLE refresh_tokens CASCADE").Error; execErr != nil {
+            log.Printf("Warning: Could not truncate refresh_tokens: %v", execErr)
+        }
 
 		// Drop old column and add new one
-		if err := DB.Exec("ALTER TABLE refresh_tokens DROP COLUMN IF EXISTS token").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("ALTER TABLE refresh_tokens DROP COLUMN IF EXISTS token").Error; execErr != nil {
+            return execErr
+        }
 
-		if err := DB.Exec("ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS token_hash VARCHAR(64) NOT NULL DEFAULT ''").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("ALTER TABLE refresh_tokens ADD COLUMN IF NOT EXISTS token_hash VARCHAR(64) NOT NULL DEFAULT ''").Error; execErr != nil {
+            return execErr
+        }
 
 		// Add unique constraint
-		if err := DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_refresh_tokens_token_hash ON refresh_tokens(token_hash)").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_refresh_tokens_token_hash ON refresh_tokens(token_hash)").Error; execErr != nil {
+            return execErr
+        }
 
 		// Remove default after adding constraint
-		if err := DB.Exec("ALTER TABLE refresh_tokens ALTER COLUMN token_hash DROP DEFAULT").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("ALTER TABLE refresh_tokens ALTER COLUMN token_hash DROP DEFAULT").Error; execErr != nil {
+            return execErr
+        }
 
 		log.Println("✓ refresh_tokens table migrated")
 	}
@@ -70,28 +70,28 @@ func MigrateTokenHash() error {
 		log.Println("Migrating token_blacklists table...")
 
 		// Drop old data
-		if err := DB.Exec("TRUNCATE TABLE token_blacklists CASCADE").Error; err != nil {
-			log.Printf("Warning: Could not truncate token_blacklists: %v", err)
-		}
+        if execErr := DB.Exec("TRUNCATE TABLE token_blacklists CASCADE").Error; execErr != nil {
+            log.Printf("Warning: Could not truncate token_blacklists: %v", execErr)
+        }
 
 		// Drop old column and add new one
-		if err := DB.Exec("ALTER TABLE token_blacklists DROP COLUMN IF EXISTS token").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("ALTER TABLE token_blacklists DROP COLUMN IF EXISTS token").Error; execErr != nil {
+            return execErr
+        }
 
-		if err := DB.Exec("ALTER TABLE token_blacklists ADD COLUMN IF NOT EXISTS token_hash VARCHAR(64) NOT NULL DEFAULT ''").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("ALTER TABLE token_blacklists ADD COLUMN IF NOT EXISTS token_hash VARCHAR(64) NOT NULL DEFAULT ''").Error; execErr != nil {
+            return execErr
+        }
 
 		// Add unique constraint
-		if err := DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_token_blacklists_token_hash ON token_blacklists(token_hash)").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_token_blacklists_token_hash ON token_blacklists(token_hash)").Error; execErr != nil {
+            return execErr
+        }
 
 		// Remove default after adding constraint
-		if err := DB.Exec("ALTER TABLE token_blacklists ALTER COLUMN token_hash DROP DEFAULT").Error; err != nil {
-			return err
-		}
+        if execErr := DB.Exec("ALTER TABLE token_blacklists ALTER COLUMN token_hash DROP DEFAULT").Error; execErr != nil {
+            return execErr
+        }
 
 		log.Println("✓ token_blacklists table migrated")
 	}

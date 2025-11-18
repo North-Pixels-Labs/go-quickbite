@@ -23,7 +23,7 @@ func (h *DeliveryZoneHandler) CreateZone(c *gin.Context) {
     restID, err := uuid.Parse(c.Param("id"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     var req rsvc.UpsertZoneRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     zone, err := h.service.CreateZone(c.Request.Context(), userID, restID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Zone created", zone)
@@ -37,7 +37,7 @@ func (h *DeliveryZoneHandler) UpdateZone(c *gin.Context) {
     zoneID, err := uuid.Parse(c.Param("zoneId"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid zoneId"); return }
     var req rsvc.UpsertZoneRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     zone, err := h.service.UpdateZone(c.Request.Context(), userID, restID, zoneID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Zone updated", zone)

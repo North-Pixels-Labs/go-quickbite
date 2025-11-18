@@ -85,7 +85,7 @@ func (h *AdminHandler) UpsertSystemSetting(c *gin.Context) {
     adminID, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
     var req adm.UpsertSettingRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     ss, err := h.service.UpsertSystemSetting(c.Request.Context(), adminID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "System setting upserted", ss)

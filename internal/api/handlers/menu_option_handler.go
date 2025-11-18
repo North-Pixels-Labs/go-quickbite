@@ -25,7 +25,7 @@ func (h *MenuOptionHandler) CreateOption(c *gin.Context) {
     itemID, err := uuid.Parse(c.Param("itemId"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
     var req rsvc.CreateOptionRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     opt, err := h.service.CreateOption(c.Request.Context(), userID, restID, itemID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Option created", opt)
@@ -47,7 +47,7 @@ func (h *MenuOptionHandler) CreateOptionValue(c *gin.Context) {
     optionID, err := uuid.Parse(c.Param("optionId"))
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid optionId"); return }
     var req rsvc.CreateOptionValueRequest
-    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
     val, err := h.service.CreateOptionValue(c.Request.Context(), userID, restID, optionID, &req)
     if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
     utils.SuccessResponse(c, http.StatusCreated, "Option value created", val)
