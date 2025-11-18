@@ -28,6 +28,7 @@ type Router struct {
     reviewHandler     *handlers.ReviewHandler
     riderHandler      *handlers.RiderHandler
     wsHandler         *handlers.WSHandler
+    analyticsHandler  *handlers.AnalyticsHandler
 }
 
 func NewRouter(
@@ -51,6 +52,7 @@ func NewRouter(
     reviewHandler *handlers.ReviewHandler,
     riderHandler *handlers.RiderHandler,
     wsHandler *handlers.WSHandler,
+    analyticsHandler *handlers.AnalyticsHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -73,6 +75,7 @@ func NewRouter(
         reviewHandler:     reviewHandler,
         riderHandler:      riderHandler,
         wsHandler:         wsHandler,
+        analyticsHandler:  analyticsHandler,
     }
 }
 
@@ -98,6 +101,7 @@ func (r *Router) Setup(router *gin.Engine) {
         r.setupRealtimeRoutes(protected)
         r.setupWSRoutes(protected)
         r.setupFinanceRoutes(protected)
+        r.setupAnalyticsRoutes(protected)
         r.setupFavoritesRoutes(protected)
         r.setupRiderRoutes(protected)
         r.setupReviewRoutes(protected)
@@ -284,5 +288,19 @@ func (r *Router) setupRiderRoutes(rg *gin.RouterGroup) {
         rd.GET("/me/shifts", r.riderHandler.ListShifts)
         rd.GET("/me/deliveries/active", r.riderHandler.ActiveDeliveries)
         rd.GET("/me/earnings/summary", r.riderHandler.EarningsSummary)
+    }
+}
+func (r *Router) setupAnalyticsRoutes(rg *gin.RouterGroup) {
+    a := rg.Group("/analytics")
+    {
+        // Admin platform
+        admin := a.Group("/admin")
+        admin.Use(r.authMiddleware.RequireUserType(models.UserTypeSuperAdmin))
+        admin.POST("/aggregate/daily", r.analyticsHandler.AdminAggregateDaily)
+        admin.GET("/platform", r.analyticsHandler.AdminListPlatform)
+
+        // Restaurant owner analytics
+        a.POST("/restaurants/:id/aggregate/daily", r.analyticsHandler.RestaurantAggregateDaily)
+        a.GET("/restaurants/:id/daily", r.analyticsHandler.RestaurantListDaily)
     }
 }

@@ -3,6 +3,7 @@ package main
 import (
     "log"
     "os"
+    "time"
 
     "github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
@@ -22,6 +23,7 @@ import (
     finance "github.com/North-Pixels-Labs/quick-bite/internal/services/finance"
     "github.com/North-Pixels-Labs/quick-bite/internal/services/upload"
     rider "github.com/North-Pixels-Labs/quick-bite/internal/services/rider"
+    analytics "github.com/North-Pixels-Labs/quick-bite/internal/services/analytics"
     "github.com/gin-gonic/gin"
 )
 
@@ -110,6 +112,19 @@ func main() {
     riderService := rider.NewRiderService(riderRepo, riderDocRepo, riderReqRepo, riderShiftRepo, orderRepo)
     riderHandler := handlers.NewRiderHandler(riderService)
     adminHandler := handlers.NewAdminHandler(adminService)
+    oaRepo := repositories.NewOrderAnalyticsRepository(database.DB)
+    analyticsService := analytics.NewAnalyticsService(orderRepo, oaRepo, restaurantRepo)
+    analyticsHandler := handlers.NewAnalyticsHandler(analyticsService, restaurantRepo)
+    // Simple daily aggregation scheduler (midnight local time)
+    go func() {
+        for {
+            now := time.Now()
+            next := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
+            dur := next.Sub(now)
+            time.Sleep(dur)
+            _, _ = analyticsService.AggregatePlatformDaily(time.Now().Add(-24 * time.Hour))
+        }
+    }()
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtService, authService)
@@ -130,8 +145,8 @@ func main() {
 		})
 	})
 
-	// Setup routes
-    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, realtimeRiderHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler, wsHandler)
+    // Setup routes
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, realtimeRiderHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler, wsHandler, analyticsHandler)
     r.Static("/uploads", cfg.Upload.Path)
     if err := os.MkdirAll(cfg.Upload.Path, 0755); err != nil {
         log.Printf("Failed to ensure upload dir: %v", err)
