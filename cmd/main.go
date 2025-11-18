@@ -68,9 +68,9 @@ func main() {
     riderReqRepo := repositories.NewRiderOrderRequestRepository(database.DB)
     promoRepo := repositories.NewPromotionRepository(database.DB)
     promoUsageRepo := repositories.NewPromotionUsageRepository(database.DB)
-    hub := realtime.NewHub()
+    redisHub := realtime.NewRedisHub(cfg)
     orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo, staffRepo, riderRepo, notifRepo, notifGeneralRepo, emailService, smsService, riderReqRepo, promoRepo, promoUsageRepo)
-    orderService.SetPublisher(func(topic, msg string) { hub.Publish(topic, msg) })
+    orderService.SetPublisher(func(topic, msg string) { redisHub.Publish(topic, msg) })
     paymentRepo := repositories.NewPaymentRepository(database.DB)
     paymentService := payment.NewPaymentService(cfg, orderRepo, paymentRepo)
     settingRepo := repositories.NewSystemSettingRepository(database.DB)
@@ -93,8 +93,9 @@ func main() {
     cartRepo := repositories.NewCartRepository(database.DB)
     cartService := cart.NewCartService(cartRepo, menuRepo)
     cartHandler := handlers.NewCartHandler(cartService)
-    realtimeHandler := handlers.NewRealtimeHandler(hub)
-    realtimeRiderHandler := handlers.NewRealtimeRiderHandler(hub)
+    realtimeHandler := handlers.NewRealtimeHandler(redisHub)
+    realtimeRiderHandler := handlers.NewRealtimeRiderHandler(redisHub)
+    wsHandler := handlers.NewWSHandler(redisHub)
     ledgerRepo := repositories.NewLedgerRepository(database.DB)
     restPayoutRepo := repositories.NewRestaurantPayoutRepository(database.DB)
     riderPayoutRepo := repositories.NewRiderPayoutRepository(database.DB)
@@ -130,7 +131,7 @@ func main() {
 	})
 
 	// Setup routes
-    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, realtimeRiderHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler)
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler, notificationHandler, adminHandler, cartHandler, realtimeHandler, realtimeRiderHandler, financeHandler, favoriteHandler, reviewHandler, riderHandler, wsHandler)
     r.Static("/uploads", cfg.Upload.Path)
     if err := os.MkdirAll(cfg.Upload.Path, 0755); err != nil {
         log.Printf("Failed to ensure upload dir: %v", err)

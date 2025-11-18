@@ -27,6 +27,7 @@ type Router struct {
     favoriteHandler   *handlers.FavoriteHandler
     reviewHandler     *handlers.ReviewHandler
     riderHandler      *handlers.RiderHandler
+    wsHandler         *handlers.WSHandler
 }
 
 func NewRouter(
@@ -49,6 +50,7 @@ func NewRouter(
     favoriteHandler *handlers.FavoriteHandler,
     reviewHandler *handlers.ReviewHandler,
     riderHandler *handlers.RiderHandler,
+    wsHandler *handlers.WSHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -70,6 +72,7 @@ func NewRouter(
         favoriteHandler:   favoriteHandler,
         reviewHandler:     reviewHandler,
         riderHandler:      riderHandler,
+        wsHandler:         wsHandler,
     }
 }
 
@@ -93,6 +96,7 @@ func (r *Router) Setup(router *gin.Engine) {
         r.setupAdminRoutes(protected)
         r.setupCartRoutes(protected)
         r.setupRealtimeRoutes(protected)
+        r.setupWSRoutes(protected)
         r.setupFinanceRoutes(protected)
         r.setupFavoritesRoutes(protected)
         r.setupRiderRoutes(protected)
@@ -232,6 +236,11 @@ func (r *Router) setupCartRoutes(rg *gin.RouterGroup) {
 func (r *Router) setupRealtimeRoutes(rg *gin.RouterGroup) {
     rg.GET("/realtime/orders/:id/stream", r.realtimeHandler.StreamOrder)
     rg.GET("/realtime/riders/me/stream", r.authMiddleware.RequireUserType(models.UserTypeRider), r.realtimeRiderHandler.StreamMe)
+}
+
+func (r *Router) setupWSRoutes(rg *gin.RouterGroup) {
+    rg.GET("/ws/orders/:id", r.wsHandler.OrdersStream)
+    rg.GET("/ws/riders/me", r.authMiddleware.RequireUserType(models.UserTypeRider), r.wsHandler.RiderMeStream)
 }
 
 func (r *Router) setupFinanceRoutes(rg *gin.RouterGroup) {
