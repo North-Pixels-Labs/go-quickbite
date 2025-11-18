@@ -16,6 +16,7 @@ type Router struct {
     menuOptionHandler *handlers.MenuOptionHandler
     discoveryHandler  *handlers.DiscoveryHandler
     orderHandler      *handlers.OrderHandler
+    paymentHandler    *handlers.PaymentHandler
 }
 
 func NewRouter(
@@ -28,6 +29,7 @@ func NewRouter(
     menuOptionHandler *handlers.MenuOptionHandler,
     discoveryHandler *handlers.DiscoveryHandler,
     orderHandler *handlers.OrderHandler,
+    paymentHandler *handlers.PaymentHandler,
 ) *Router {
     return &Router{
         authHandler:    authHandler,
@@ -39,6 +41,7 @@ func NewRouter(
         menuOptionHandler: menuOptionHandler,
         discoveryHandler:  discoveryHandler,
         orderHandler:      orderHandler,
+        paymentHandler:    paymentHandler,
     }
 }
 
@@ -107,6 +110,10 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
 
         rest.GET(":id/menu/items", r.menuHandler.ListItems)
         rest.POST(":id/menu/items", r.menuHandler.CreateItem)
+        rest.POST(":id/menu/items/:itemId/image", r.menuHandler.UploadItemImage)
+        rest.DELETE(":id/menu/items/:itemId/image", r.menuHandler.DeleteItemImage)
+        rest.PUT(":id/menu/items/:itemId/availability", r.menuHandler.UpdateItemAvailability)
+        rest.PUT(":id/menu/items/:itemId/price", r.menuHandler.UpdateItemPrice)
 
         rest.GET(":id/menu/items/:itemId/options", r.menuOptionHandler.ListOptions)
         rest.POST(":id/menu/items/:itemId/options", r.menuOptionHandler.CreateOption)
@@ -126,6 +133,10 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
 func (r *Router) setupOrderRoutes(rg *gin.RouterGroup) {
     rg.POST("/orders", r.orderHandler.CreateOrder)
     rg.PUT("/orders/:id/status", r.orderHandler.UpdateStatus)
+    rg.POST("/orders/:id/confirm-delivery/code", r.orderHandler.ConfirmDeliveryWithCode)
+    rg.POST("/orders/:id/payments", r.paymentHandler.InitiatePayment)
+    rg.POST("/orders/:id/assignments", r.orderHandler.CreateAssignments)
+    rg.POST("/orders/:id/assignments/accept", r.orderHandler.AcceptAssignment)
 }
 
 func (r *Router) setupDiscoveryRoutes(rg *gin.RouterGroup) {

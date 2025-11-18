@@ -2,6 +2,7 @@ package main
 
 import (
     "log"
+    "os"
 
     "github.com/North-Pixels-Labs/quick-bite/internal/api/handlers"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
@@ -12,8 +13,10 @@ import (
     "github.com/North-Pixels-Labs/quick-bite/internal/services/auth"
     "github.com/North-Pixels-Labs/quick-bite/internal/services/notification"
     "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
+    payment "github.com/North-Pixels-Labs/quick-bite/internal/services/payment"
     order "github.com/North-Pixels-Labs/quick-bite/internal/services/order"
     rsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/restaurant"
+    "github.com/North-Pixels-Labs/quick-bite/internal/services/upload"
     "github.com/gin-gonic/gin"
 )
 
@@ -54,17 +57,24 @@ func main() {
     restaurantService := rsvc.NewRestaurantService(cfg, userRepo, restaurantRepo, menuRepo, zoneRepo, staffRepo, optionRepo)
     discoveryService := discovery.NewDiscoveryService(userRepo, restaurantRepo)
     orderRepo := repositories.NewOrderRepository(database.DB)
-    orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo)
+    riderRepo := repositories.NewRiderRepository(database.DB)
+    notifRepo := repositories.NewOrderNotificationRepository(database.DB)
+    riderReqRepo := repositories.NewRiderOrderRequestRepository(database.DB)
+    orderService := order.NewOrderService(cfg, userRepo, restaurantRepo, menuRepo, optionRepo, orderRepo, staffRepo, riderRepo, notifRepo, emailService, smsService, riderReqRepo)
+    paymentRepo := repositories.NewPaymentRepository(database.DB)
+    paymentService := payment.NewPaymentService(cfg, orderRepo, paymentRepo)
 
 	// Initialize handlers
 	authHandler := handlers.NewAuthHandler(authService)
     restaurantHandler := handlers.NewRestaurantHandler(restaurantService)
-    menuHandler := handlers.NewMenuHandler(restaurantService)
+    uploadService := upload.NewUploadService(cfg)
+    menuHandler := handlers.NewMenuHandler(restaurantService, uploadService)
     zoneHandler := handlers.NewDeliveryZoneHandler(restaurantService)
     staffHandler := handlers.NewStaffHandler(restaurantService)
     menuOptionHandler := handlers.NewMenuOptionHandler(restaurantService)
     discoveryHandler := handlers.NewDiscoveryHandler(discoveryService)
     orderHandler := handlers.NewOrderHandler(orderService)
+    paymentHandler := handlers.NewPaymentHandler(paymentService)
 
 	// Initialize middleware
 	authMiddleware := middleware.NewAuthMiddleware(jwtService, authService)
@@ -86,8 +96,12 @@ func main() {
 	})
 
 	// Setup routes
-    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler)
-	router.Setup(r)
+    router := routes.NewRouter(authHandler, authMiddleware, restaurantHandler, menuHandler, zoneHandler, staffHandler, menuOptionHandler, discoveryHandler, orderHandler, paymentHandler)
+    r.Static("/uploads", cfg.Upload.Path)
+    if err := os.MkdirAll(cfg.Upload.Path, 0755); err != nil {
+        log.Printf("Failed to ensure upload dir: %v", err)
+    }
+    router.Setup(r)
 
 	// Start server
 	log.Printf("Server starting on port %s", cfg.Server.Port)

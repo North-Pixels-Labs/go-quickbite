@@ -4,6 +4,9 @@ import (
     "context"
     "errors"
     "time"
+    "os"
+    "path/filepath"
+    "strings"
     "github.com/North-Pixels-Labs/quick-bite/internal/config"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/models"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
@@ -271,10 +274,77 @@ func (s *RestaurantService) CreateItem(ctx context.Context, ownerID, restaurantI
     return item, nil
 }
 
+type UpdateItemAvailabilityRequest struct {
+    IsAvailable bool `json:"is_available"`
+}
+
+func (s *RestaurantService) UpdateItemAvailability(ctx context.Context, ownerID, restaurantID, itemID uuid.UUID, req *UpdateItemAvailabilityRequest) (*models.MenuItem, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    if rest.OwnerID != ownerID { return nil, errors.New("forbidden") }
+    item, err := s.menuRepo.FindItemByID(itemID)
+    if err != nil { return nil, err }
+    if item.RestaurantID != restaurantID { return nil, errors.New("forbidden") }
+    item.IsAvailable = req.IsAvailable
+    if err := s.menuRepo.UpdateItem(item); err != nil { return nil, err }
+    return item, nil
+}
+
+type UpdateItemPriceRequest struct {
+    Price int64 `json:"price"`
+}
+
+func (s *RestaurantService) UpdateItemPrice(ctx context.Context, ownerID, restaurantID, itemID uuid.UUID, req *UpdateItemPriceRequest) (*models.MenuItem, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    if rest.OwnerID != ownerID { return nil, errors.New("forbidden") }
+    item, err := s.menuRepo.FindItemByID(itemID)
+    if err != nil { return nil, err }
+    if item.RestaurantID != restaurantID { return nil, errors.New("forbidden") }
+    item.Price = req.Price
+    if err := s.menuRepo.UpdateItem(item); err != nil { return nil, err }
+    return item, nil
+}
+
 func (s *RestaurantService) ListCategories(ctx context.Context, restaurantID uuid.UUID) ([]models.MenuCategory, error) {
     return s.menuRepo.ListCategoriesByRestaurant(restaurantID)
 }
 
 func (s *RestaurantService) ListItems(ctx context.Context, restaurantID uuid.UUID) ([]models.MenuItem, error) {
     return s.menuRepo.ListItemsByRestaurant(restaurantID)
+}
+
+func (s *RestaurantService) UpdateItemImage(ctx context.Context, ownerID, restaurantID, itemID uuid.UUID, imageURL string) (*models.MenuItem, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    if rest.OwnerID != ownerID { return nil, errors.New("forbidden") }
+    item, err := s.menuRepo.FindItemByID(itemID)
+    if err != nil { return nil, err }
+    if item.RestaurantID != restaurantID { return nil, errors.New("forbidden") }
+    item.ImageURL = &imageURL
+    if err := s.menuRepo.UpdateItem(item); err != nil { return nil, err }
+    return item, nil
+}
+
+func (s *RestaurantService) DeleteItemImage(ctx context.Context, ownerID, restaurantID, itemID uuid.UUID) (*models.MenuItem, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    if rest.OwnerID != ownerID { return nil, errors.New("forbidden") }
+    item, err := s.menuRepo.FindItemByID(itemID)
+    if err != nil { return nil, err }
+    if item.RestaurantID != restaurantID { return nil, errors.New("forbidden") }
+    // delete file if exists
+    if item.ImageURL != nil {
+        // imageURL format: /uploads/<name>
+        // compute absolute path from cfg.Upload.Path
+        // best-effort removal
+        name := *item.ImageURL
+        if strings.HasPrefix(name, "/uploads/") {
+            p := filepath.Join(s.cfg.Upload.Path, strings.TrimPrefix(name, "/uploads/"))
+            _ = os.Remove(p)
+        }
+    }
+    item.ImageURL = nil
+    if err := s.menuRepo.UpdateItem(item); err != nil { return nil, err }
+    return item, nil
 }

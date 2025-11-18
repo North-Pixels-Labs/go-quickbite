@@ -38,3 +38,34 @@ func (h *OrderHandler) UpdateStatus(c *gin.Context) {
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Order updated", order)
 }
+
+func (h *OrderHandler) ConfirmDeliveryWithCode(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    var req struct{ Code string `json:"code" binding:"required,len=4"` }
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    order, err := h.service.ConfirmDeliveryWithCode(c.Request.Context(), userID, id, req.Code)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Delivery confirmed", order)
+}
+
+func (h *OrderHandler) CreateAssignments(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    if err := h.service.CreateAssignmentRequests(c.Request.Context(), userID, id); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Assignments created", nil)
+}
+
+func (h *OrderHandler) AcceptAssignment(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    order, err := h.service.AcceptAssignment(c.Request.Context(), userID, id)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Assignment accepted", order)
+}

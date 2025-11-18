@@ -4,6 +4,7 @@ import (
     "net/http"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
     rsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/restaurant"
+    "github.com/North-Pixels-Labs/quick-bite/internal/services/upload"
     "github.com/North-Pixels-Labs/quick-bite/internal/utils"
     "github.com/gin-gonic/gin"
     "github.com/google/uuid"
@@ -11,10 +12,11 @@ import (
 
 type MenuHandler struct {
     service *rsvc.RestaurantService
+    upload  *upload.UploadService
 }
 
-func NewMenuHandler(service *rsvc.RestaurantService) *MenuHandler {
-    return &MenuHandler{service: service}
+func NewMenuHandler(service *rsvc.RestaurantService, upload *upload.UploadService) *MenuHandler {
+    return &MenuHandler{service: service, upload: upload}
 }
 
 func (h *MenuHandler) CreateCategory(c *gin.Context) {
@@ -59,4 +61,60 @@ func (h *MenuHandler) ListItems(c *gin.Context) {
     list, err := h.service.ListItems(c.Request.Context(), restID)
     if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Items", list)
+}
+
+func (h *MenuHandler) UploadItemImage(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    itemID, err := uuid.Parse(c.Param("itemId"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
+    file, err := c.FormFile("image")
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "image file required"); return }
+    url, err := h.upload.SaveImage(file)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    item, err := h.service.UpdateItemImage(c.Request.Context(), userID, restID, itemID, url)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Image uploaded", item)
+}
+
+func (h *MenuHandler) DeleteItemImage(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    itemID, err := uuid.Parse(c.Param("itemId"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
+    item, err := h.service.DeleteItemImage(c.Request.Context(), userID, restID, itemID)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Image deleted", item)
+}
+
+func (h *MenuHandler) UpdateItemAvailability(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    itemID, err := uuid.Parse(c.Param("itemId"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
+    var req rsvc.UpdateItemAvailabilityRequest
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    item, err := h.service.UpdateItemAvailability(c.Request.Context(), userID, restID, itemID, &req)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Availability updated", item)
+}
+
+func (h *MenuHandler) UpdateItemPrice(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    itemID, err := uuid.Parse(c.Param("itemId"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid itemId"); return }
+    var req rsvc.UpdateItemPriceRequest
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    item, err := h.service.UpdateItemPrice(c.Request.Context(), userID, restID, itemID, &req)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Price updated", item)
 }

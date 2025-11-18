@@ -39,3 +39,11 @@ func (r *RestaurantStaffRepository) FindByID(id uuid.UUID) (*models.RestaurantSt
     }
     return &s, nil
 }
+
+func (r *RestaurantStaffRepository) ExistsForUserAndRestaurant(userID, restaurantID uuid.UUID) (bool, error) {
+    var count int64
+    if err := r.db.Model(&models.RestaurantStaff{}).Where("user_id = ? AND restaurant_id = ? AND is_active = ?", userID, restaurantID, true).Count(&count).Error; err != nil {
+        return false, err
+    }
+    return count > 0, nil
+}

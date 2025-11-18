@@ -47,3 +47,12 @@ func (r *MenuRepository) ListItemsByRestaurant(restaurantID uuid.UUID) ([]models
     }
     return list, nil
 }
+
+func (r *MenuRepository) FindItemByID(id uuid.UUID) (*models.MenuItem, error) {
+    var item models.MenuItem
+    err := r.db.First(&item, "id = ?", id).Error
+    if err != nil {
+        return nil, err
+    }
+    return &item, nil
+}
