@@ -299,6 +299,7 @@ func (s *OrderService) CreateAssignmentRequests(ctx context.Context, actorID, or
             _ = s.notifRepo.Create(&models.OrderNotification{OrderID: order.ID, RecipientID: rd.UserID, RecipientType: "rider", NotificationType: "new_delivery", Channel: "in_app", Status: "sent", Message: msg, SentAt: timePtr(time.Now())})
             _ = s.sms.SendCustomMessageDebounced(context.Background(), u.Phone, msg, 30*time.Second)
             _ = s.notifGeneralRepo.Create(&models.Notification{UserID: rd.UserID, Type: "new_delivery", Title: "New delivery request", Message: msg})
+            if s.hubPublisher != nil { s.hubPublisher("rider:"+rd.UserID.String(), "new_delivery") }
         }
         count++
         if count >= 10 { break }
@@ -327,6 +328,7 @@ func (s *OrderService) AcceptAssignment(ctx context.Context, riderUserID, orderI
     order.PickedUpAt = &now
     if err := s.orderRepo.Update(order); err != nil { return nil, err }
     s.notifyStatusChange(order, "picked_up")
+    if s.hubPublisher != nil { s.hubPublisher("rider:"+riderUserID.String(), "assigned") }
     return order, nil
 }
 

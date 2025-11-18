@@ -22,6 +22,7 @@ type Router struct {
     adminHandler      *handlers.AdminHandler
     cartHandler       *handlers.CartHandler
     realtimeHandler   *handlers.RealtimeHandler
+    realtimeRiderHandler *handlers.RealtimeRiderHandler
     financeHandler    *handlers.FinanceHandler
     favoriteHandler   *handlers.FavoriteHandler
     reviewHandler     *handlers.ReviewHandler
@@ -43,6 +44,7 @@ func NewRouter(
     adminHandler *handlers.AdminHandler,
     cartHandler *handlers.CartHandler,
     realtimeHandler *handlers.RealtimeHandler,
+    realtimeRiderHandler *handlers.RealtimeRiderHandler,
     financeHandler *handlers.FinanceHandler,
     favoriteHandler *handlers.FavoriteHandler,
     reviewHandler *handlers.ReviewHandler,
@@ -63,6 +65,7 @@ func NewRouter(
         adminHandler:      adminHandler,
         cartHandler:       cartHandler,
         realtimeHandler:   realtimeHandler,
+        realtimeRiderHandler: realtimeRiderHandler,
         financeHandler:    financeHandler,
         favoriteHandler:   favoriteHandler,
         reviewHandler:     reviewHandler,
@@ -228,6 +231,7 @@ func (r *Router) setupCartRoutes(rg *gin.RouterGroup) {
 
 func (r *Router) setupRealtimeRoutes(rg *gin.RouterGroup) {
     rg.GET("/realtime/orders/:id/stream", r.realtimeHandler.StreamOrder)
+    rg.GET("/realtime/riders/me/stream", r.authMiddleware.RequireUserType(models.UserTypeRider), r.realtimeRiderHandler.StreamMe)
 }
 
 func (r *Router) setupFinanceRoutes(rg *gin.RouterGroup) {
@@ -265,5 +269,11 @@ func (r *Router) setupRiderRoutes(rg *gin.RouterGroup) {
         rd.GET("/me/requests", r.riderHandler.ListRequests)
         rd.PUT("/me/requests/:id/viewed", r.riderHandler.MarkRequestViewed)
         rd.PUT("/me/requests/:id/decline", r.riderHandler.DeclineRequest)
+        rd.POST("/me/shifts", r.riderHandler.ScheduleShift)
+        rd.PUT("/me/shifts/:id/start", r.riderHandler.StartShift)
+        rd.PUT("/me/shifts/:id/end", r.riderHandler.EndShift)
+        rd.GET("/me/shifts", r.riderHandler.ListShifts)
+        rd.GET("/me/deliveries/active", r.riderHandler.ActiveDeliveries)
+        rd.GET("/me/earnings/summary", r.riderHandler.EarningsSummary)
     }
 }

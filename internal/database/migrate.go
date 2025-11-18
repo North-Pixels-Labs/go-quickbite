@@ -55,6 +55,7 @@ func AutoMigrate() error {
         &models.RestaurantPayout{},
         &models.RiderPayout{},
         &models.FavoriteRestaurant{},
+        &models.RiderShift{},
     )
 
 	if err != nil {

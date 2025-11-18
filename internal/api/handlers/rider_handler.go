@@ -8,6 +8,7 @@ import (
     "github.com/North-Pixels-Labs/quick-bite/internal/utils"
     "github.com/gin-gonic/gin"
     "github.com/google/uuid"
+    "time"
 )
 
 type RiderHandler struct { service *rsvc.RiderService }
@@ -94,4 +95,78 @@ func (h *RiderHandler) DeclineRequest(c *gin.Context) {
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
     if err := h.service.DeclineRequest(c.Request.Context(), uid, oid); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Declined", nil)
+}
+
+func (h *RiderHandler) ScheduleShift(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    var req struct{ Start int64 `json:"start"` }
+    if err := c.ShouldBindJSON(&req); err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    sh, err := h.service.ScheduleShift(c.Request.Context(), uid, time.Unix(req.Start, 0))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusCreated, "Scheduled", sh)
+}
+
+func (h *RiderHandler) StartShift(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    sid, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid id"); return }
+    sh, err := h.service.StartShift(c.Request.Context(), uid, sid)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Started", sh)
+}
+
+func (h *RiderHandler) EndShift(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    sid, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid id"); return }
+    sh, err := h.service.EndShift(c.Request.Context(), uid, sid)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Ended", sh)
+}
+
+func (h *RiderHandler) ListShifts(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    list, err := h.service.ListShifts(c.Request.Context(), uid)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Shifts", list)
+}
+
+func (h *RiderHandler) ActiveDeliveries(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    list, err := h.service.ActiveDeliveries(c.Request.Context(), uid)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Active deliveries", list)
+}
+
+func (h *RiderHandler) EarningsSummary(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    period := c.Query("period")
+    var start, end time.Time
+    now := time.Now()
+    switch period {
+    case "today":
+        start = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+        end = time.Date(now.Year(), now.Month(), now.Day(), 23, 59, 59, 0, now.Location())
+    case "week":
+        wd := int(now.Weekday())
+        start = time.Date(now.Year(), now.Month(), now.Day()-wd, 0, 0, 0, 0, now.Location())
+        end = start.AddDate(0, 0, 7).Add(-time.Second)
+    default:
+        s := c.Query("start")
+        e := c.Query("end")
+        if s == "" || e == "" { utils.ErrorResponse(c, http.StatusBadRequest, "missing range"); return }
+        si, _ := uuid.Parse(c.Query("dummy")) ; _ = si
+        ss, _ := time.Parse(time.RFC3339, s)
+        ee, _ := time.Parse(time.RFC3339, e)
+        start = ss; end = ee
+    }
+    total, count, err := h.service.EarningsSummaryBetween(c.Request.Context(), uid, start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Summary", gin.H{"total_delivery_fee": total, "deliveries": count})
 }

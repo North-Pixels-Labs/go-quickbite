@@ -2,19 +2,23 @@ package rider
 
 import (
     "context"
+    t "time"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/models"
     "github.com/North-Pixels-Labs/quick-bite/internal/domain/repositories"
     "github.com/google/uuid"
+    g "gorm.io/gorm"
 )
 
 type RiderService struct {
     riderRepo *repositories.RiderRepository
     docRepo   *repositories.RiderDocumentRepository
     reqRepo   *repositories.RiderOrderRequestRepository
+    shiftRepo *repositories.RiderShiftRepository
+    orderRepo *repositories.OrderRepository
 }
 
-func NewRiderService(riderRepo *repositories.RiderRepository, docRepo *repositories.RiderDocumentRepository, reqRepo *repositories.RiderOrderRequestRepository) *RiderService {
-    return &RiderService{riderRepo: riderRepo, docRepo: docRepo, reqRepo: reqRepo}
+func NewRiderService(riderRepo *repositories.RiderRepository, docRepo *repositories.RiderDocumentRepository, reqRepo *repositories.RiderOrderRequestRepository, shiftRepo *repositories.RiderShiftRepository, orderRepo *repositories.OrderRepository) *RiderService {
+    return &RiderService{riderRepo: riderRepo, docRepo: docRepo, reqRepo: reqRepo, shiftRepo: shiftRepo, orderRepo: orderRepo}
 }
 
 func (s *RiderService) GetMe(ctx context.Context, userID uuid.UUID) (*models.Rider, error) {
@@ -77,4 +81,58 @@ func (s *RiderService) DeclineRequest(ctx context.Context, userID, orderID uuid.
     r, err := s.riderRepo.FindByUserID(userID)
     if err != nil { return err }
     return s.reqRepo.Decline(orderID, r.ID)
+}
+
+func (s *RiderService) ScheduleShift(ctx context.Context, userID uuid.UUID, start t.Time) (*models.RiderShift, error) {
+    r, err := s.riderRepo.FindByUserID(userID)
+    if err != nil { return nil, err }
+    sh := &models.RiderShift{RiderID: r.ID, Status: "scheduled", StartTime: start}
+    if err := s.shiftRepo.Create(sh); err != nil { return nil, err }
+    return sh, nil
+}
+
+func (s *RiderService) StartShift(ctx context.Context, userID uuid.UUID, shiftID uuid.UUID) (*models.RiderShift, error) {
+    r, err := s.riderRepo.FindByUserID(userID)
+    if err != nil { return nil, err }
+    list, err := s.shiftRepo.ListByRider(r.ID)
+    if err != nil { return nil, err }
+    var sh *models.RiderShift
+    for i := range list { if list[i].ID == shiftID { sh = &list[i]; break } }
+    if sh == nil { return nil, g.ErrRecordNotFound }
+    sh.Status = "active"
+    if err := s.shiftRepo.Update(sh); err != nil { return nil, err }
+    return sh, nil
+}
+
+func (s *RiderService) EndShift(ctx context.Context, userID uuid.UUID, shiftID uuid.UUID) (*models.RiderShift, error) {
+    r, err := s.riderRepo.FindByUserID(userID)
+    if err != nil { return nil, err }
+    list, err := s.shiftRepo.ListByRider(r.ID)
+    if err != nil { return nil, err }
+    var sh *models.RiderShift
+    for i := range list { if list[i].ID == shiftID { sh = &list[i]; break } }
+    if sh == nil { return nil, g.ErrRecordNotFound }
+    now := t.Now()
+    sh.EndTime = &now
+    sh.Status = "completed"
+    if err := s.shiftRepo.Update(sh); err != nil { return nil, err }
+    return sh, nil
+}
+
+func (s *RiderService) ListShifts(ctx context.Context, userID uuid.UUID) ([]models.RiderShift, error) {
+    r, err := s.riderRepo.FindByUserID(userID)
+    if err != nil { return nil, err }
+    return s.shiftRepo.ListByRider(r.ID)
+}
+
+func (s *RiderService) ActiveDeliveries(ctx context.Context, userID uuid.UUID) ([]models.Order, error) {
+    r, err := s.riderRepo.FindByUserID(userID)
+    if err != nil { return nil, err }
+    return s.orderRepo.ListActiveByRider(r.ID)
+}
+
+func (s *RiderService) EarningsSummaryBetween(ctx context.Context, userID uuid.UUID, start, end t.Time) (int64, int64, error) {
+    r, err := s.riderRepo.FindByUserID(userID)
+    if err != nil { return 0, 0, err }
+    return s.orderRepo.SumDeliveryFeeByRiderBetween(r.ID, start, end)
 }
