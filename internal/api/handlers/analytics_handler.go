@@ -65,6 +65,114 @@ func (h *AnalyticsHandler) RestaurantListDaily(c *gin.Context) {
     utils.SuccessResponse(c, http.StatusOK, "Analytics", list)
 }
 
+func (h *AnalyticsHandler) AdminAggregateWeekly(c *gin.Context) {
+    start, end, ok := parseRange(c)
+    if !ok { return }
+    _, err := h.s.AggregatePlatformRange("weekly", start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Aggregated", nil)
+}
+
+func (h *AnalyticsHandler) AdminListPlatformWeekly(c *gin.Context) {
+    start, end, ok := parseRange(c)
+    if !ok { return }
+    list, err := h.s.ListPlatformSummary("weekly", start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Platform weekly", list)
+}
+
+func (h *AnalyticsHandler) AdminAggregateMonthly(c *gin.Context) {
+    ym := c.Query("month")
+    if ym == "" { utils.ErrorResponse(c, http.StatusBadRequest, "missing month"); return }
+    t, err := time.Parse("2006-01", ym)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid month"); return }
+    start := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+    end := start.AddDate(0, 1, 0).Add(-time.Nanosecond)
+    _, err = h.s.AggregatePlatformRange("monthly", start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Aggregated", nil)
+}
+
+func (h *AnalyticsHandler) AdminListPlatformMonthly(c *gin.Context) {
+    ym := c.Query("month")
+    if ym == "" { utils.ErrorResponse(c, http.StatusBadRequest, "missing month"); return }
+    t, err := time.Parse("2006-01", ym)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid month"); return }
+    start := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+    end := start.AddDate(0, 1, 0).Add(-time.Nanosecond)
+    list, err := h.s.ListPlatformSummary("monthly", start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Platform monthly", list)
+}
+
+func (h *AnalyticsHandler) RestaurantAggregateWeekly(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid id"); return }
+    rest, err := h.restaurantRepo.FindByID(id)
+    if err != nil { utils.ErrorResponse(c, http.StatusNotFound, "Not found"); return }
+    if rest.OwnerID != uid { utils.ErrorResponse(c, http.StatusForbidden, "forbidden"); return }
+    start, end, ok := parseRange(c)
+    if !ok { return }
+    _, err = h.s.AggregateRestaurantRange("weekly", start, end, id)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Aggregated", nil)
+}
+
+func (h *AnalyticsHandler) RestaurantListWeekly(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid id"); return }
+    rest, err := h.restaurantRepo.FindByID(id)
+    if err != nil { utils.ErrorResponse(c, http.StatusNotFound, "Not found"); return }
+    if rest.OwnerID != uid { utils.ErrorResponse(c, http.StatusForbidden, "forbidden"); return }
+    start, end, ok := parseRange(c)
+    if !ok { return }
+    list, err := h.s.ListRestaurantSummary("weekly", id, start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Weekly", list)
+}
+
+func (h *AnalyticsHandler) RestaurantAggregateMonthly(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid id"); return }
+    rest, err := h.restaurantRepo.FindByID(id)
+    if err != nil { utils.ErrorResponse(c, http.StatusNotFound, "Not found"); return }
+    if rest.OwnerID != uid { utils.ErrorResponse(c, http.StatusForbidden, "forbidden"); return }
+    ym := c.Query("month")
+    if ym == "" { utils.ErrorResponse(c, http.StatusBadRequest, "missing month"); return }
+    t, err := time.Parse("2006-01", ym)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid month"); return }
+    start := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+    end := start.AddDate(0, 1, 0).Add(-time.Nanosecond)
+    _, err = h.s.AggregateRestaurantRange("monthly", start, end, id)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Aggregated", nil)
+}
+
+func (h *AnalyticsHandler) RestaurantListMonthly(c *gin.Context) {
+    uid, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid id"); return }
+    rest, err := h.restaurantRepo.FindByID(id)
+    if err != nil { utils.ErrorResponse(c, http.StatusNotFound, "Not found"); return }
+    if rest.OwnerID != uid { utils.ErrorResponse(c, http.StatusForbidden, "forbidden"); return }
+    ym := c.Query("month")
+    if ym == "" { utils.ErrorResponse(c, http.StatusBadRequest, "missing month"); return }
+    t, err := time.Parse("2006-01", ym)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "invalid month"); return }
+    start := time.Date(t.Year(), t.Month(), 1, 0, 0, 0, 0, t.Location())
+    end := start.AddDate(0, 1, 0).Add(-time.Nanosecond)
+    list, err := h.s.ListRestaurantSummary("monthly", id, start, end)
+    if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Monthly", list)
+}
+
 func parseRange(c *gin.Context) (time.Time, time.Time, bool) {
     s := c.Query("start")
     e := c.Query("end")

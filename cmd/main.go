@@ -113,7 +113,8 @@ func main() {
     riderHandler := handlers.NewRiderHandler(riderService)
     adminHandler := handlers.NewAdminHandler(adminService)
     oaRepo := repositories.NewOrderAnalyticsRepository(database.DB)
-    analyticsService := analytics.NewAnalyticsService(orderRepo, oaRepo, restaurantRepo)
+    saRepo := repositories.NewSummaryAnalyticsRepository(database.DB)
+    analyticsService := analytics.NewAnalyticsService(orderRepo, oaRepo, restaurantRepo, saRepo)
     analyticsHandler := handlers.NewAnalyticsHandler(analyticsService, restaurantRepo)
     // Simple daily aggregation scheduler (midnight local time)
     go func() {

@@ -298,9 +298,17 @@ func (r *Router) setupAnalyticsRoutes(rg *gin.RouterGroup) {
         admin.Use(r.authMiddleware.RequireUserType(models.UserTypeSuperAdmin))
         admin.POST("/aggregate/daily", r.analyticsHandler.AdminAggregateDaily)
         admin.GET("/platform", r.analyticsHandler.AdminListPlatform)
+        admin.POST("/aggregate/weekly", r.analyticsHandler.AdminAggregateWeekly)
+        admin.GET("/platform/weekly", r.analyticsHandler.AdminListPlatformWeekly)
+        admin.POST("/aggregate/monthly", r.analyticsHandler.AdminAggregateMonthly)
+        admin.GET("/platform/monthly", r.analyticsHandler.AdminListPlatformMonthly)
 
         // Restaurant owner analytics
         a.POST("/restaurants/:id/aggregate/daily", r.analyticsHandler.RestaurantAggregateDaily)
         a.GET("/restaurants/:id/daily", r.analyticsHandler.RestaurantListDaily)
+        a.POST("/restaurants/:id/aggregate/weekly", r.analyticsHandler.RestaurantAggregateWeekly)
+        a.GET("/restaurants/:id/weekly", r.analyticsHandler.RestaurantListWeekly)
+        a.POST("/restaurants/:id/aggregate/monthly", r.analyticsHandler.RestaurantAggregateMonthly)
+        a.GET("/restaurants/:id/monthly", r.analyticsHandler.RestaurantListMonthly)
     }
 }
