@@ -122,7 +122,14 @@ func main() {
             next := time.Date(now.Year(), now.Month(), now.Day()+1, 0, 0, 0, 0, now.Location())
             dur := next.Sub(now)
             time.Sleep(dur)
-            _, _ = analyticsService.AggregatePlatformDaily(time.Now().Add(-24 * time.Hour))
+            dt := time.Now().Add(-24 * time.Hour)
+            _, _ = analyticsService.AggregatePlatformDaily(dt)
+            // Aggregate per verified restaurant
+            if rests, err := restaurantRepo.ListActiveVerifiedWithAddress(); err == nil {
+                for i := range rests {
+                    _, _ = analyticsService.AggregateRestaurantDaily(dt, rests[i].ID)
+                }
+            }
         }
     }()
 
