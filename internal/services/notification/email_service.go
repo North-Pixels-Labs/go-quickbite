@@ -1,38 +1,57 @@
 package notification
 
 import (
-	"context"
-	"fmt"
-	"strconv"
+    "context"
+    "fmt"
+    "strconv"
+    "sync"
+    "time"
 
-	"github.com/North-Pixels-Labs/quick-bite/internal/config"
-	"github.com/sendgrid/sendgrid-go"
-	"github.com/sendgrid/sendgrid-go/helpers/mail"
-	"gopkg.in/gomail.v2"
+    "github.com/North-Pixels-Labs/quick-bite/internal/config"
+    "github.com/sendgrid/sendgrid-go"
+    "github.com/sendgrid/sendgrid-go/helpers/mail"
+    "gopkg.in/gomail.v2"
 )
 
 type EmailService struct {
-	cfg      *config.Config
-	provider string
+    cfg      *config.Config
+    provider string
+    mu       sync.Mutex
+    lastSent map[string]time.Time
 }
 
 func NewEmailService(cfg *config.Config) *EmailService {
-	return &EmailService{
-		cfg:      cfg,
-		provider: cfg.Email.Provider,
-	}
+    return &EmailService{
+        cfg:      cfg,
+        provider: cfg.Email.Provider,
+        lastSent: make(map[string]time.Time),
+    }
 }
 
 // SendEmail sends an email using the configured provider
 func (s *EmailService) SendEmail(ctx context.Context, to, subject, htmlBody, textBody string) error {
-	switch s.provider {
-	case "smtp":
-		return s.sendViaSMTP(to, subject, htmlBody, textBody)
-	case "sendgrid":
-		return s.sendViaSendGrid(to, subject, htmlBody, textBody)
-	default:
-		return fmt.Errorf("unsupported email provider: %s", s.provider)
-	}
+    // Basic send without debounce
+    switch s.provider {
+    case "smtp":
+        return s.sendViaSMTP(to, subject, htmlBody, textBody)
+    case "sendgrid":
+        return s.sendViaSendGrid(to, subject, htmlBody, textBody)
+    default:
+        return fmt.Errorf("unsupported email provider: %s", s.provider)
+    }
+}
+
+func (s *EmailService) SendEmailDebounced(ctx context.Context, to, subject, htmlBody, textBody string, window time.Duration) error {
+    s.mu.Lock()
+    last, ok := s.lastSent[to]
+    now := time.Now()
+    if ok && now.Sub(last) < window {
+        s.mu.Unlock()
+        return nil
+    }
+    s.lastSent[to] = now
+    s.mu.Unlock()
+    return s.SendEmail(ctx, to, subject, htmlBody, textBody)
 }
 
 // sendViaSMTP sends email using SMTP
@@ -224,7 +243,7 @@ Ready to order your first meal? Visit http://localhost:3000
 Need help? Contact us at support@quickbite.com
 `, firstName)
 
-	return s.SendEmail(ctx, to, subject, htmlBody, textBody)
+    return s.SendEmailDebounced(ctx, to, subject, htmlBody, textBody, 30*time.Second)
 }
 
 // SendPasswordResetEmail sends a password reset email
@@ -285,7 +304,24 @@ If you didn't request this password reset, please ignore this email and secure y
 © 2024 QuickBite. All rights reserved.
 `, otp)
 
-	return s.SendEmail(ctx, to, subject, htmlBody, textBody)
+    return s.SendEmailDebounced(ctx, to, subject, htmlBody, textBody, 30*time.Second)
+}
+
+func (s *EmailService) SendOrderStatusEmail(ctx context.Context, to, orderNumber, status string) error {
+    subject := fmt.Sprintf("Order #%s status update", orderNumber)
+    htmlBody := fmt.Sprintf(`
+<!DOCTYPE html>
+<html>
+<body>
+  <h2>Order Update</h2>
+  <p>Your QuickBite order <strong>#%s</strong> status: <strong>%s</strong>.</p>
+  <p>Open the app to view live updates.</p>
+  <p>© QuickBite</p>
+</body>
+</html>
+`, orderNumber, status)
+    textBody := fmt.Sprintf("Your QuickBite order #%s status: %s\nOpen the app for details.", orderNumber, status)
+    return s.SendEmailDebounced(ctx, to, subject, htmlBody, textBody, 30*time.Second)
 }
 
 // SendOrderConfirmation sends order confirmation email

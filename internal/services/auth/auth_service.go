@@ -59,10 +59,26 @@ func NewAuthService(
 
 // RegisterRequest represents registration data
 type RegisterRequest struct {
-	Email    string          `json:"email" binding:"required,email"`
-	Phone    string          `json:"phone" binding:"required"`
-	Password *string         `json:"password,omitempty"`
-	UserType models.UserType `json:"user_type" binding:"required"`
+    Email    string          `json:"email" binding:"required,email"`
+    Phone    string          `json:"phone" binding:"required"`
+    Password *string         `json:"password,omitempty"`
+    UserType models.UserType `json:"user_type" binding:"required"`
+    FirstName   *string      `json:"first_name,omitempty"`
+    LastName    *string      `json:"last_name,omitempty"`
+    Preferences *string      `json:"preferences,omitempty"`
+    Location    *struct {
+        Label        *string  `json:"label,omitempty"`
+        AddressLine1 string   `json:"address_line_1" binding:"required_without=Latitude,Longitude"`
+        AddressLine2 *string  `json:"address_line_2,omitempty"`
+        Landmark     *string  `json:"landmark,omitempty"`
+        Area         *string  `json:"area,omitempty"`
+        City         string   `json:"city" binding:"required_without=Latitude,Longitude"`
+        Region       string   `json:"region" binding:"required_without=Latitude,Longitude"`
+        Latitude     *float64 `json:"latitude,omitempty"`
+        Longitude    *float64 `json:"longitude,omitempty"`
+        IsDefault    bool     `json:"is_default"`
+        DeliveryInstructions *string `json:"delivery_instructions,omitempty"`
+    } `json:"location,omitempty"`
 }
 
 // SendEmailOTP sends OTP to email for verification
@@ -275,13 +291,42 @@ func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*mode
 		return nil, nil, fmt.Errorf("failed to create user: %w", err)
 	}
 
-	// Create user profile
-	profile := &models.UserProfile{
-		UserID: user.ID,
-	}
-	if err := s.userRepo.CreateProfile(profile); err != nil {
-		return nil, nil, fmt.Errorf("failed to create profile: %w", err)
-	}
+    // Create user profile
+    profile := &models.UserProfile{
+        UserID:    user.ID,
+        FirstName: req.FirstName,
+        LastName:  req.LastName,
+        Preferences: req.Preferences,
+    }
+    if err := s.userRepo.CreateProfile(profile); err != nil {
+        return nil, nil, fmt.Errorf("failed to create profile: %w", err)
+    }
+
+    // Optionally create user location
+    if req.Location != nil {
+        // If lat/lng provided without address lines, still allow storage
+        ul := &models.UserLocation{
+            UserID:       user.ID,
+            Label:        req.Location.Label,
+            AddressLine1: req.Location.AddressLine1,
+            AddressLine2: req.Location.AddressLine2,
+            Landmark:     req.Location.Landmark,
+            Area:         req.Location.Area,
+            City:         req.Location.City,
+            Region:       req.Location.Region,
+            IsDefault:    req.Location.IsDefault,
+            DeliveryInstructions: req.Location.DeliveryInstructions,
+        }
+        if req.Location.Latitude != nil {
+            ul.Latitude = *req.Location.Latitude
+        }
+        if req.Location.Longitude != nil {
+            ul.Longitude = *req.Location.Longitude
+        }
+        if err := s.userRepo.CreateLocation(ul); err != nil {
+            return nil, nil, fmt.Errorf("failed to create user location: %w", err)
+        }
+    }
 
 	// Generate token pair (access + refresh)
 	tokenPair, err := s.jwtService.GenerateTokenPair(user)
