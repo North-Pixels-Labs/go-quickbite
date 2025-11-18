@@ -150,10 +150,8 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
         rest.GET(":id", r.restaurantHandler.GetRestaurant)
         rest.GET("", r.restaurantHandler.ListOwnerRestaurants)
 
-        rest.GET(":id/menu/categories", r.menuHandler.ListCategories)
         rest.POST(":id/menu/categories", r.menuHandler.CreateCategory)
 
-        rest.GET(":id/menu/items", r.menuHandler.ListItems)
         rest.POST(":id/menu/items", r.menuHandler.CreateItem)
         rest.POST(":id/menu/items/:itemId/image", r.menuHandler.UploadItemImage)
         rest.DELETE(":id/menu/items/:itemId/image", r.menuHandler.DeleteItemImage)
