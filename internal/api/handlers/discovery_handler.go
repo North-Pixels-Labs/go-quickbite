@@ -5,16 +5,16 @@ import (
     "net/http"
     "sort"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
-    dsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
+    discovery "github.com/North-Pixels-Labs/quick-bite/internal/services/discovery"
     "github.com/North-Pixels-Labs/quick-bite/internal/utils"
     "github.com/gin-gonic/gin"
 )
 
 type DiscoveryHandler struct {
-    service *dsvc.DiscoveryService
+    service *discovery.DiscoveryService
 }
 
-func NewDiscoveryHandler(service *dsvc.DiscoveryService) *DiscoveryHandler {
+func NewDiscoveryHandler(service *discovery.DiscoveryService) *DiscoveryHandler {
     return &DiscoveryHandler{service: service}
 }
 
@@ -47,24 +47,24 @@ func (h *DiscoveryHandler) RestaurantsNearby(c *gin.Context) {
     if useZones {
         rests, err := h.service.RestaurantRepo().ListActiveVerifiedByPointInZones(lat, lng)
         if err != nil {
-            res, err := dsvc.RestaurantsNearby(c.Request.Context(), h.service.RestaurantRepo(), lat, lng, radius)
+            res, err := discovery.RestaurantsNearby(c.Request.Context(), h.service.RestaurantRepo(), lat, lng, radius)
             if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
             utils.SuccessResponse(c, http.StatusOK, "Nearby restaurants", res)
             return
         }
-        var out []dsvc.NearbyResult
+        var out []discovery.NearbyResult
         for _, r := range rests {
             if r.Address.Latitude == nil || r.Address.Longitude == nil { continue }
             d := utils.HaversineDistanceKm(lat, lng, *r.Address.Latitude, *r.Address.Longitude)
             if d <= radius {
-                out = append(out, dsvc.NearbyResult{Restaurant: r, DistanceKm: d})
+                out = append(out, discovery.NearbyResult{Restaurant: r, DistanceKm: d})
             }
         }
         sort.Slice(out, func(i, j int) bool { return out[i].DistanceKm < out[j].DistanceKm })
         utils.SuccessResponse(c, http.StatusOK, "Nearby restaurants", out)
         return
     }
-    res, err := dsvc.RestaurantsNearby(c.Request.Context(), h.service.RestaurantRepo(), lat, lng, radius)
+    res, err := discovery.RestaurantsNearby(c.Request.Context(), h.service.RestaurantRepo(), lat, lng, radius)
     if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Nearby restaurants", res)
 }
