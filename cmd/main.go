@@ -58,13 +58,14 @@ func main() {
 	zoneRepo := repositories.NewDeliveryZoneRepository(database.DB)
 	staffRepo := repositories.NewRestaurantStaffRepository(database.DB)
 	optionRepo := repositories.NewMenuOptionRepository(database.DB)
+	addressRepo := repositories.NewAddressRepository(database.DB)
 
 	// Initialize services
 	jwtService := auth.NewJWTService(cfg)
 	smsService := notification.NewSMSService(cfg)
 	emailService := notification.NewEmailService(cfg)
 	authService := auth.NewAuthService(cfg, userRepo, verifyRepo, refreshTokenRepo, blacklistRepo, jwtService, smsService, emailService)
-	restaurantService := rsvc.NewRestaurantService(cfg, userRepo, restaurantRepo, menuRepo, zoneRepo, staffRepo, optionRepo)
+	restaurantService := rsvc.NewRestaurantService(cfg, userRepo, restaurantRepo, menuRepo, zoneRepo, staffRepo, optionRepo, addressRepo)
 	discoveryService := discovery.NewDiscoveryService(userRepo, restaurantRepo)
 	orderRepo := repositories.NewOrderRepository(database.DB)
 	riderRepo := repositories.NewRiderRepository(database.DB)
