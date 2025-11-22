@@ -92,6 +92,16 @@ func (h *OrderHandler) ListStatusHistory(c *gin.Context) {
     utils.SuccessResponse(c, http.StatusOK, "Status history", hs)
 }
 
+func (h *OrderHandler) GetOrderDetail(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    id, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    d, err := h.service.GetOrderDetail(c.Request.Context(), userID, id)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Order detail", d)
+}
+
 func (h *OrderHandler) ListRestaurantOrders(c *gin.Context) {
     userID, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
