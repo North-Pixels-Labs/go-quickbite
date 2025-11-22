@@ -178,11 +178,14 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
         rest.GET(":id/staff", r.staffHandler.ListStaff)
         rest.POST(":id/staff", r.staffHandler.CreateStaff)
         rest.PUT(":id/staff/:staffId", r.staffHandler.UpdateStaff)
+
+        rest.GET(":id/orders", r.orderHandler.ListRestaurantOrders)
     }
 }
 
 func (r *Router) setupOrderRoutes(rg *gin.RouterGroup) {
     rg.POST("/orders", r.orderHandler.CreateOrder)
+    rg.GET("/orders/:id", r.orderHandler.GetOrderDetail)
     rg.PUT("/orders/:id/status", r.orderHandler.UpdateStatus)
     rg.POST("/orders/:id/confirm-delivery/code", r.orderHandler.ConfirmDeliveryWithCode)
     rg.POST("/orders/:id/confirm-delivery/qr", r.orderHandler.ConfirmDeliveryWithQR)

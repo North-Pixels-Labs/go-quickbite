@@ -356,3 +356,66 @@ func (s *OrderService) ListStatusHistory(ctx context.Context, actorID, orderID u
     if !allowed { return nil, fmt.Errorf("forbidden") }
     return s.orderRepo.ListStatusHistory(orderID)
 }
+
+func (s *OrderService) ListOrdersForRestaurant(ctx context.Context, actorID, restaurantID uuid.UUID, status string) ([]models.Order, error) {
+    actor, err := s.userRepo.FindByID(actorID)
+    if err != nil { return nil, err }
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    allowed := false
+    switch actor.UserType {
+    case models.UserTypeRestaurantOwner:
+        if rest.OwnerID == actorID { allowed = true }
+    case models.UserTypeRestaurantStaff:
+        ok, _ := s.staffRepo.ExistsForUserAndRestaurant(actorID, restaurantID)
+        allowed = ok
+    default:
+        allowed = false
+    }
+    if !allowed { return nil, fmt.Errorf("forbidden") }
+    var st *string
+    if status != "" { st = &status }
+    return s.orderRepo.ListByRestaurant(restaurantID, st)
+}
+
+type OrderDetail struct {
+    Order  *models.Order            `json:"order"`
+    Items  []OrderDetailItem        `json:"items"`
+}
+
+type OrderDetailItem struct {
+    Item   models.OrderItem         `json:"item"`
+    Options []models.OrderItemOption `json:"options"`
+}
+
+func (s *OrderService) GetOrderDetail(ctx context.Context, actorID, orderID uuid.UUID) (*OrderDetail, error) {
+    order, err := s.orderRepo.FindByID(orderID)
+    if err != nil { return nil, err }
+    actor, err := s.userRepo.FindByID(actorID)
+    if err != nil { return nil, err }
+    allowed := false
+    switch actor.UserType {
+    case models.UserTypeCustomer:
+        allowed = order.CustomerID == actorID
+    case models.UserTypeRestaurantOwner:
+        rest, e := s.restaurantRepo.FindByID(order.RestaurantID)
+        if e == nil && rest.OwnerID == actorID { allowed = true }
+    case models.UserTypeRestaurantStaff:
+        ok, _ := s.staffRepo.ExistsForUserAndRestaurant(actorID, order.RestaurantID)
+        allowed = ok
+    case models.UserTypeRider:
+        if order.RiderID != nil {
+            rd, e := s.riderRepo.FindByUserID(actorID)
+            if e == nil && *order.RiderID == rd.ID { allowed = true }
+        }
+    }
+    if !allowed { return nil, fmt.Errorf("forbidden") }
+    items, err := s.orderRepo.ListOrderItems(order.ID)
+    if err != nil { return nil, err }
+    var detailItems []OrderDetailItem
+    for _, it := range items {
+        opts, _ := s.orderRepo.ListOrderItemOptions(it.ID)
+        detailItems = append(detailItems, OrderDetailItem{ Item: it, Options: opts })
+    }
+    return &OrderDetail{ Order: order, Items: detailItems }, nil
+}

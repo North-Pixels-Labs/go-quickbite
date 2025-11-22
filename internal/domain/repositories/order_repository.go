@@ -70,3 +70,25 @@ func (r *OrderRepository) SumDeliveryFeeByRiderBetween(riderID uuid.UUID, start,
 }
 
 func (r *OrderRepository) DB() *gorm.DB { return r.db }
+
+func (r *OrderRepository) ListByRestaurant(restaurantID uuid.UUID, status *string) ([]models.Order, error) {
+    var list []models.Order
+    q := r.db.Where("restaurant_id = ?", restaurantID)
+    if status != nil && *status != "" {
+        q = q.Where("status = ?", *status)
+    }
+    if err := q.Order("created_at DESC").Find(&list).Error; err != nil { return nil, err }
+    return list, nil
+}
+
+func (r *OrderRepository) ListOrderItems(orderID uuid.UUID) ([]models.OrderItem, error) {
+    var items []models.OrderItem
+    if err := r.db.Where("order_id = ?", orderID).Find(&items).Error; err != nil { return nil, err }
+    return items, nil
+}
+
+func (r *OrderRepository) ListOrderItemOptions(orderItemID uuid.UUID) ([]models.OrderItemOption, error) {
+    var opts []models.OrderItemOption
+    if err := r.db.Where("order_item_id = ?", orderItemID).Find(&opts).Error; err != nil { return nil, err }
+    return opts, nil
+}
