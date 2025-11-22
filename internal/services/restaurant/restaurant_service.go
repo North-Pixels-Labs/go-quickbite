@@ -199,7 +199,83 @@ func (s *RestaurantService) CreateOptionValue(ctx context.Context, ownerID, rest
 }
 
 func (s *RestaurantService) ListOptionValues(ctx context.Context, optionID uuid.UUID) ([]models.MenuItemOptionValue, error) {
-	return s.optionRepo.ListValuesByOption(optionID)
+    return s.optionRepo.ListValuesByOption(optionID)
+}
+
+type UpdateOptionRequest struct {
+    Name       *string `json:"name,omitempty"`
+    Type       *string `json:"type,omitempty"`
+    IsRequired *bool   `json:"is_required,omitempty"`
+    SortOrder  *int    `json:"sort_order,omitempty"`
+}
+
+func (s *RestaurantService) UpdateOption(ctx context.Context, ownerID, restaurantID, optionID uuid.UUID, req *UpdateOptionRequest) (*models.MenuItemOption, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    if rest.OwnerID != ownerID { return nil, errors.New("forbidden") }
+    opt, err := s.optionRepo.FindOptionByID(optionID)
+    if err != nil { return nil, err }
+    item, err := s.menuRepo.FindItemByID(opt.MenuItemID)
+    if err != nil { return nil, err }
+    if item.RestaurantID != restaurantID { return nil, errors.New("forbidden") }
+    if req.Name != nil { opt.Name = *req.Name }
+    if req.Type != nil { opt.Type = *req.Type }
+    if req.IsRequired != nil { opt.IsRequired = *req.IsRequired }
+    if req.SortOrder != nil { opt.SortOrder = *req.SortOrder }
+    if err := s.optionRepo.UpdateOption(opt); err != nil { return nil, err }
+    return opt, nil
+}
+
+type UpdateOptionValueRequest struct {
+    Name          *string `json:"name,omitempty"`
+    PriceModifier *int64  `json:"price_modifier,omitempty"`
+    IsDefault     *bool   `json:"is_default,omitempty"`
+    SortOrder     *int    `json:"sort_order,omitempty"`
+}
+
+func (s *RestaurantService) UpdateOptionValue(ctx context.Context, ownerID, restaurantID, valueID uuid.UUID, req *UpdateOptionValueRequest) (*models.MenuItemOptionValue, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, err }
+    if rest.OwnerID != ownerID { return nil, errors.New("forbidden") }
+    val, err := s.optionRepo.FindValueByID(valueID)
+    if err != nil { return nil, err }
+    opt, err := s.optionRepo.FindOptionByID(val.OptionID)
+    if err != nil { return nil, err }
+    item, err := s.menuRepo.FindItemByID(opt.MenuItemID)
+    if err != nil { return nil, err }
+    if item.RestaurantID != restaurantID { return nil, errors.New("forbidden") }
+    if req.Name != nil { val.Name = *req.Name }
+    if req.PriceModifier != nil { val.PriceModifier = *req.PriceModifier }
+    if req.IsDefault != nil { val.IsDefault = *req.IsDefault }
+    if req.SortOrder != nil { val.SortOrder = *req.SortOrder }
+    if err := s.optionRepo.UpdateValue(val); err != nil { return nil, err }
+    return val, nil
+}
+
+func (s *RestaurantService) DeleteOption(ctx context.Context, ownerID, restaurantID, optionID uuid.UUID) error {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return err }
+    if rest.OwnerID != ownerID { return errors.New("forbidden") }
+    opt, err := s.optionRepo.FindOptionByID(optionID)
+    if err != nil { return err }
+    item, err := s.menuRepo.FindItemByID(opt.MenuItemID)
+    if err != nil { return err }
+    if item.RestaurantID != restaurantID { return errors.New("forbidden") }
+    return s.optionRepo.DeleteOption(optionID)
+}
+
+func (s *RestaurantService) DeleteOptionValue(ctx context.Context, ownerID, restaurantID, valueID uuid.UUID) error {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return err }
+    if rest.OwnerID != ownerID { return errors.New("forbidden") }
+    val, err := s.optionRepo.FindValueByID(valueID)
+    if err != nil { return err }
+    opt, err := s.optionRepo.FindOptionByID(val.OptionID)
+    if err != nil { return err }
+    item, err := s.menuRepo.FindItemByID(opt.MenuItemID)
+    if err != nil { return err }
+    if item.RestaurantID != restaurantID { return errors.New("forbidden") }
+    return s.optionRepo.DeleteValue(valueID)
 }
 
 type CreateRestaurantRequest struct {
@@ -398,17 +474,19 @@ func (s *RestaurantService) CreateCategory(ctx context.Context, ownerID, restaur
 }
 
 type CreateItemRequest struct {
-	CategoryID      uuid.UUID `json:"category_id" binding:"required"`
-	Name            string    `json:"name" binding:"required"`
-	Description     *string   `json:"description,omitempty"`
-	Price           int64     `json:"price" binding:"required"`
-	ImageURL        *string   `json:"image_url,omitempty"`
-	IsVegetarian    bool      `json:"is_vegetarian"`
-	IsVegan         bool      `json:"is_vegan"`
-	IsGlutenFree    bool      `json:"is_gluten_free"`
-	Calories        *int      `json:"calories,omitempty"`
-	PreparationTime *int      `json:"preparation_time,omitempty"`
-	SortOrder       int       `json:"sort_order"`
+    CategoryID      uuid.UUID `json:"category_id" binding:"required"`
+    Name            string    `json:"name" binding:"required"`
+    Description     *string   `json:"description,omitempty"`
+    Price           int64     `json:"price" binding:"required"`
+    ImageURL        *string   `json:"image_url,omitempty"`
+    IsVegetarian    bool      `json:"is_vegetarian"`
+    IsVegan         bool      `json:"is_vegan"`
+    IsGlutenFree    bool      `json:"is_gluten_free"`
+    Calories        *int      `json:"calories,omitempty"`
+    PreparationTime *int      `json:"preparation_time,omitempty"`
+    Ingredients     *string   `json:"ingredients,omitempty"`
+    Allergens       *string   `json:"allergens,omitempty"`
+    SortOrder       int       `json:"sort_order"`
 }
 
 func (s *RestaurantService) CreateItem(ctx context.Context, ownerID, restaurantID uuid.UUID, req *CreateItemRequest) (*models.MenuItem, error) {
@@ -419,11 +497,11 @@ func (s *RestaurantService) CreateItem(ctx context.Context, ownerID, restaurantI
 	if rest.OwnerID != ownerID {
 		return nil, errors.New("forbidden")
 	}
-	item := &models.MenuItem{RestaurantID: restaurantID, CategoryID: req.CategoryID, Name: req.Name, Description: req.Description, Price: req.Price, ImageURL: req.ImageURL, IsVegetarian: req.IsVegetarian, IsVegan: req.IsVegan, IsGlutenFree: req.IsGlutenFree, Calories: req.Calories, PreparationTime: req.PreparationTime, SortOrder: req.SortOrder}
-	if err := s.menuRepo.CreateItem(item); err != nil {
-		return nil, err
-	}
-	return item, nil
+    item := &models.MenuItem{RestaurantID: restaurantID, CategoryID: req.CategoryID, Name: req.Name, Description: req.Description, Price: req.Price, ImageURL: req.ImageURL, IsVegetarian: req.IsVegetarian, IsVegan: req.IsVegan, IsGlutenFree: req.IsGlutenFree, Calories: req.Calories, PreparationTime: req.PreparationTime, Ingredients: req.Ingredients, Allergens: req.Allergens, SortOrder: req.SortOrder}
+    if err := s.menuRepo.CreateItem(item); err != nil {
+        return nil, err
+    }
+    return item, nil
 }
 
 type UpdateItemAvailabilityRequest struct {
@@ -538,5 +616,193 @@ func (s *RestaurantService) DeleteItemImage(ctx context.Context, ownerID, restau
 	if err := s.menuRepo.UpdateItem(item); err != nil {
 		return nil, err
 	}
-	return item, nil
+    return item, nil
+}
+
+// UpdateItemRequest represents partial fields for updating a menu item
+type UpdateItemRequest struct {
+    CategoryID      *uuid.UUID `json:"category_id,omitempty"`
+    Name            *string    `json:"name,omitempty"`
+    Description     *string    `json:"description,omitempty"`
+    Price           *int64     `json:"price,omitempty"`
+    IsVegetarian    *bool      `json:"is_vegetarian,omitempty"`
+    IsVegan         *bool      `json:"is_vegan,omitempty"`
+    IsGlutenFree    *bool      `json:"is_gluten_free,omitempty"`
+    Calories        *int       `json:"calories,omitempty"`
+    PreparationTime *int       `json:"preparation_time,omitempty"`
+    Ingredients     *string    `json:"ingredients,omitempty"`
+    Allergens       *string    `json:"allergens,omitempty"`
+    SortOrder       *int       `json:"sort_order,omitempty"`
+}
+
+// UpdateItem updates a menu item's core fields
+func (s *RestaurantService) UpdateItem(ctx context.Context, ownerID, restaurantID, itemID uuid.UUID, req *UpdateItemRequest) (*models.MenuItem, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil {
+        return nil, err
+    }
+    if rest.OwnerID != ownerID {
+        return nil, errors.New("forbidden")
+    }
+    item, err := s.menuRepo.FindItemByID(itemID)
+    if err != nil {
+        return nil, err
+    }
+    if item.RestaurantID != restaurantID {
+        return nil, errors.New("forbidden")
+    }
+    if req.CategoryID != nil {
+        cat, err := s.menuRepo.FindCategoryByID(*req.CategoryID)
+        if err != nil {
+            return nil, err
+        }
+        if cat.RestaurantID != restaurantID {
+            return nil, errors.New("invalid category")
+        }
+        item.CategoryID = *req.CategoryID
+    }
+    if req.Name != nil {
+        item.Name = *req.Name
+    }
+    if req.Description != nil {
+        item.Description = req.Description
+    }
+    if req.Price != nil {
+        item.Price = *req.Price
+    }
+    if req.IsVegetarian != nil {
+        item.IsVegetarian = *req.IsVegetarian
+    }
+    if req.IsVegan != nil {
+        item.IsVegan = *req.IsVegan
+    }
+    if req.IsGlutenFree != nil {
+        item.IsGlutenFree = *req.IsGlutenFree
+    }
+    if req.Calories != nil {
+        item.Calories = req.Calories
+    }
+    if req.PreparationTime != nil {
+        item.PreparationTime = req.PreparationTime
+    }
+    if req.Ingredients != nil {
+        item.Ingredients = req.Ingredients
+    }
+    if req.Allergens != nil {
+        item.Allergens = req.Allergens
+    }
+    if req.SortOrder != nil {
+        item.SortOrder = *req.SortOrder
+    }
+    if err := s.menuRepo.UpdateItem(item); err != nil {
+        return nil, err
+    }
+    return item, nil
+}
+
+// DeleteItem removes a menu item and its image file if present
+func (s *RestaurantService) DeleteItem(ctx context.Context, ownerID, restaurantID, itemID uuid.UUID) error {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil {
+        return err
+    }
+    if rest.OwnerID != ownerID {
+        return errors.New("forbidden")
+    }
+    item, err := s.menuRepo.FindItemByID(itemID)
+    if err != nil {
+        return err
+    }
+    if item.RestaurantID != restaurantID {
+        return errors.New("forbidden")
+    }
+    // cascade delete options and values
+    opts, err := s.optionRepo.ListOptionsByItem(itemID)
+    if err != nil {
+        return err
+    }
+    for i := range opts {
+        _ = s.optionRepo.DeleteValuesByOption(opts[i].ID)
+    }
+    _ = s.optionRepo.DeleteOptionsByItem(itemID)
+
+    if item.ImageURL != nil {
+        name := *item.ImageURL
+        if strings.HasPrefix(name, "/uploads/") {
+            p := filepath.Join(s.cfg.Upload.Path, strings.TrimPrefix(name, "/uploads/"))
+            _ = os.Remove(p)
+        }
+    }
+    return s.menuRepo.DeleteItem(itemID)
+}
+
+// UpdateCategoryRequest represents partial fields for updating a category
+type UpdateCategoryRequest struct {
+    Name        *string `json:"name,omitempty"`
+    Description *string `json:"description,omitempty"`
+    SortOrder   *int    `json:"sort_order,omitempty"`
+    IsActive    *bool   `json:"is_active,omitempty"`
+}
+
+// UpdateCategory updates a menu category
+func (s *RestaurantService) UpdateCategory(ctx context.Context, ownerID, restaurantID, categoryID uuid.UUID, req *UpdateCategoryRequest) (*models.MenuCategory, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil {
+        return nil, err
+    }
+    if rest.OwnerID != ownerID {
+        return nil, errors.New("forbidden")
+    }
+    cat, err := s.menuRepo.FindCategoryByID(categoryID)
+    if err != nil {
+        return nil, err
+    }
+    if cat.RestaurantID != restaurantID {
+        return nil, errors.New("forbidden")
+    }
+    if req.Name != nil {
+        cat.Name = *req.Name
+    }
+    if req.Description != nil {
+        cat.Description = req.Description
+    }
+    if req.SortOrder != nil {
+        cat.SortOrder = *req.SortOrder
+    }
+    if req.IsActive != nil {
+        cat.IsActive = *req.IsActive
+    }
+    if err := s.menuRepo.UpdateCategory(cat); err != nil {
+        return nil, err
+    }
+    return cat, nil
+}
+
+// DeleteCategory deletes a menu category
+func (s *RestaurantService) DeleteCategory(ctx context.Context, ownerID, restaurantID, categoryID uuid.UUID) error {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil {
+        return err
+    }
+    if rest.OwnerID != ownerID {
+        return errors.New("forbidden")
+    }
+    cat, err := s.menuRepo.FindCategoryByID(categoryID)
+    if err != nil {
+        return err
+    }
+    if cat.RestaurantID != restaurantID {
+        return errors.New("forbidden")
+    }
+    // delete items within category (and their options/values/images)
+    items, err := s.menuRepo.ListItemsByCategory(categoryID)
+    if err != nil {
+        return err
+    }
+    for i := range items {
+        if err := s.DeleteItem(ctx, ownerID, restaurantID, items[i].ID); err != nil {
+            return err
+        }
+    }
+    return s.menuRepo.DeleteCategory(categoryID)
 }

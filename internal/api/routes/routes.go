@@ -151,8 +151,12 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
         rest.GET("", r.restaurantHandler.ListOwnerRestaurants)
 
         rest.POST(":id/menu/categories", r.menuHandler.CreateCategory)
+        rest.PUT(":id/menu/categories/:categoryId", r.menuHandler.UpdateCategory)
+        rest.DELETE(":id/menu/categories/:categoryId", r.menuHandler.DeleteCategory)
 
         rest.POST(":id/menu/items", r.menuHandler.CreateItem)
+        rest.PUT(":id/menu/items/:itemId", r.menuHandler.UpdateItem)
+        rest.DELETE(":id/menu/items/:itemId", r.menuHandler.DeleteItem)
         rest.POST(":id/menu/items/:itemId/image", r.menuHandler.UploadItemImage)
         rest.DELETE(":id/menu/items/:itemId/image", r.menuHandler.DeleteItemImage)
         rest.PUT(":id/menu/items/:itemId/availability", r.menuHandler.UpdateItemAvailability)
@@ -160,8 +164,12 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
 
         rest.GET(":id/menu/items/:itemId/options", r.menuOptionHandler.ListOptions)
         rest.POST(":id/menu/items/:itemId/options", r.menuOptionHandler.CreateOption)
+        rest.PUT(":id/menu/items/:itemId/options/:optionId", r.menuOptionHandler.UpdateOption)
+        rest.DELETE(":id/menu/items/:itemId/options/:optionId", r.menuOptionHandler.DeleteOption)
         rest.GET(":id/menu/items/:itemId/options/:optionId/values", r.menuOptionHandler.ListOptionValues)
         rest.POST(":id/menu/items/:itemId/options/:optionId/values", r.menuOptionHandler.CreateOptionValue)
+        rest.PUT(":id/menu/items/:itemId/options/:optionId/values/:valueId", r.menuOptionHandler.UpdateOptionValue)
+        rest.DELETE(":id/menu/items/:itemId/options/:optionId/values/:valueId", r.menuOptionHandler.DeleteOptionValue)
 
         rest.GET(":id/zones", r.zoneHandler.ListZones)
         rest.POST(":id/zones", r.zoneHandler.CreateZone)
