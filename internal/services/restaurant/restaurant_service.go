@@ -147,7 +147,17 @@ func (s *RestaurantService) UpdateStaff(ctx context.Context, ownerID, restaurant
 }
 
 func (s *RestaurantService) ListStaff(ctx context.Context, restaurantID uuid.UUID) ([]models.RestaurantStaff, error) {
-	return s.staffRepo.ListByRestaurant(restaurantID)
+    return s.staffRepo.ListByRestaurant(restaurantID)
+}
+
+func (s *RestaurantService) DeleteStaff(ctx context.Context, ownerID, restaurantID, staffID uuid.UUID) error {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return err }
+    if rest.OwnerID != ownerID { return errors.New("forbidden") }
+    st, err := s.staffRepo.FindByID(staffID)
+    if err != nil { return err }
+    if st.RestaurantID != restaurantID { return errors.New("forbidden") }
+    return s.staffRepo.Delete(staffID)
 }
 
 type CreateOptionRequest struct {

@@ -176,8 +176,9 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
 		rest.PUT(":id/zones/:zoneId", r.zoneHandler.UpdateZone)
 
 		rest.GET(":id/staff", r.staffHandler.ListStaff)
-		rest.POST(":id/staff", r.staffHandler.CreateStaff)
-		rest.PUT(":id/staff/:staffId", r.staffHandler.UpdateStaff)
+        rest.POST(":id/staff", r.staffHandler.CreateStaff)
+        rest.PUT(":id/staff/:staffId", r.staffHandler.UpdateStaff)
+        rest.DELETE(":id/staff/:staffId", r.staffHandler.DeleteStaff)
 
 		rest.GET(":id/orders", r.orderHandler.ListRestaurantOrders)
 	}

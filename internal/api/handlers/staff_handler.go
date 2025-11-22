@@ -50,3 +50,26 @@ func (h *StaffHandler) ListStaff(c *gin.Context) {
     if err != nil { utils.ErrorResponse(c, http.StatusInternalServerError, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Staff", list)
 }
+
+func (h *StaffHandler) DeleteStaff(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    staffID, err := uuid.Parse(c.Param("staffId"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid staffId"); return }
+    if err := h.service.DeleteStaff(c.Request.Context(), userID, restID, staffID); err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Staff deleted", nil)
+}
+
+func (h *StaffHandler) RegisterStaff(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    restID, err := uuid.Parse(c.Param("id"))
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, "Invalid id"); return }
+    var req rsvc.CreateStaffWithUserRequest
+    if bindErr := c.ShouldBindJSON(&req); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
+    staff, user, err := h.service.CreateStaffWithUser(c.Request.Context(), userID, restID, &req)
+    if err != nil { utils.ErrorResponse(c, http.StatusForbidden, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusCreated, "Staff created", gin.H{"staff": staff, "user": user})
+}
