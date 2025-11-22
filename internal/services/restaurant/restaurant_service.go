@@ -1,13 +1,14 @@
 package restaurant
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
-	"os"
-	"path/filepath"
-	"strings"
-	"time"
+    "context"
+    "encoding/json"
+    "errors"
+    "os"
+    "path/filepath"
+    "strings"
+    "time"
+    "github.com/North-Pixels-Labs/quick-bite/internal/utils"
 
 	"github.com/North-Pixels-Labs/quick-bite/internal/config"
 	"github.com/North-Pixels-Labs/quick-bite/internal/domain/models"
@@ -96,9 +97,9 @@ type CreateStaffRequest struct {
 }
 
 type UpdateStaffRequest struct {
-	Role        *string `json:"role,omitempty"`
-	Permissions *string `json:"permissions,omitempty"`
-	IsActive    *bool   `json:"is_active,omitempty"`
+    Role        *string `json:"role,omitempty"`
+    Permissions *string `json:"permissions,omitempty"`
+    IsActive    *bool   `json:"is_active,omitempty"`
 }
 
 func (s *RestaurantService) CreateStaff(ctx context.Context, ownerID, restaurantID uuid.UUID, req *CreateStaffRequest) (*models.RestaurantStaff, error) {
@@ -158,6 +159,48 @@ func (s *RestaurantService) DeleteStaff(ctx context.Context, ownerID, restaurant
     if err != nil { return err }
     if st.RestaurantID != restaurantID { return errors.New("forbidden") }
     return s.staffRepo.Delete(staffID)
+}
+
+type CreateStaffWithUserRequest struct {
+    Email      string   `json:"email" binding:"required"`
+    Phone      string   `json:"phone" binding:"required"`
+    Password   *string  `json:"password,omitempty"`
+    FirstName  string   `json:"first_name" binding:"required"`
+    LastName   string   `json:"last_name" binding:"required"`
+    Role       string   `json:"role" binding:"required"`
+    Permissions []string `json:"permissions"`
+}
+
+func (s *RestaurantService) CreateStaffWithUser(ctx context.Context, ownerID, restaurantID uuid.UUID, req *CreateStaffWithUserRequest) (*models.RestaurantStaff, *models.User, error) {
+    rest, err := s.restaurantRepo.FindByID(restaurantID)
+    if err != nil { return nil, nil, err }
+    if rest.OwnerID != ownerID { return nil, nil, errors.New("forbidden") }
+    var user *models.User
+    user, err = s.userRepo.FindByEmail(req.Email)
+    if err != nil {
+        // create new user
+        var pwHash *string
+        if req.Password != nil && *req.Password != "" {
+            h, herr := utils.HashPassword(*req.Password)
+            if herr == nil { pwHash = &h }
+        }
+        u := &models.User{ Email: req.Email, Phone: req.Phone, PasswordHash: pwHash, UserType: models.UserTypeRestaurantStaff, IsActive: true, IsVerified: true }
+        if err := s.userRepo.Create(u); err != nil { return nil, nil, err }
+        fn := req.FirstName
+        ln := req.LastName
+        prof := &models.UserProfile{ UserID: u.ID, FirstName: &fn, LastName: &ln }
+        _ = s.userRepo.CreateProfile(prof)
+        user = u
+    }
+    // default permissions based on role if none provided
+    permsMap := map[string]bool{ "orders": true }
+    if req.Role == "manager" { permsMap["menu"] = true; permsMap["zones"] = true }
+    for _, p := range req.Permissions { permsMap[p] = true }
+    b, _ := json.Marshal(permsMap)
+    sjson := string(b)
+    staff := &models.RestaurantStaff{ RestaurantID: restaurantID, UserID: user.ID, Role: req.Role, Permissions: &sjson, IsActive: true, HiredAt: time.Now(), CreatedBy: ownerID }
+    if err := s.staffRepo.Create(staff); err != nil { return nil, nil, err }
+    return staff, user, nil
 }
 
 type CreateOptionRequest struct {
