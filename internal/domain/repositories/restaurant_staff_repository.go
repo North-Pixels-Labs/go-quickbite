@@ -47,3 +47,7 @@ func (r *RestaurantStaffRepository) ExistsForUserAndRestaurant(userID, restauran
     }
     return count > 0, nil
 }
+
+func (r *RestaurantStaffRepository) Delete(id uuid.UUID) error {
+    return r.db.Delete(&models.RestaurantStaff{}, "id = ?", id).Error
+}

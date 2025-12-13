@@ -4,6 +4,8 @@ import (
     "fmt"
     "io"
     "image"
+    _ "image/jpeg"
+    _ "image/png"
     "mime/multipart"
     "os"
     "path/filepath"
