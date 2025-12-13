@@ -350,12 +350,13 @@ type CreateRestaurantRequest struct {
 }
 
 type UpdateRestaurantRequest struct {
-	Description           *string `json:"description,omitempty"`
-	DeliveryFee           *int64  `json:"delivery_fee,omitempty"`
-	MinimumOrder          *int64  `json:"minimum_order,omitempty"`
-	EstimatedDeliveryTime *int    `json:"estimated_delivery_time,omitempty"`
-	OperatingHours        *string `json:"operating_hours,omitempty"`
-	IsActive              *bool   `json:"is_active,omitempty"`
+    Description           *string `json:"description,omitempty"`
+    DeliveryFee           *int64  `json:"delivery_fee,omitempty"`
+    MinimumOrder          *int64  `json:"minimum_order,omitempty"`
+    EstimatedDeliveryTime *int    `json:"estimated_delivery_time,omitempty"`
+    OperatingHours        *string `json:"operating_hours,omitempty"`
+    IsActive              *bool   `json:"is_active,omitempty"`
+    HasOwnDelivery        *bool   `json:"has_own_delivery,omitempty"`
 }
 
 func (s *RestaurantService) CreateRestaurant(ctx context.Context, ownerID uuid.UUID, req *CreateRestaurantRequest) (*models.Restaurant, error) {
@@ -443,9 +444,12 @@ func (s *RestaurantService) UpdateRestaurant(ctx context.Context, ownerID, resta
 		}
 		rest.OperatingHours = req.OperatingHours
 	}
-	if req.IsActive != nil {
-		rest.IsActive = *req.IsActive
-	}
+    if req.IsActive != nil {
+        rest.IsActive = *req.IsActive
+    }
+    if req.HasOwnDelivery != nil {
+        rest.HasOwnDelivery = *req.HasOwnDelivery
+    }
 	if err := s.restaurantRepo.Update(rest); err != nil {
 		return nil, err
 	}
