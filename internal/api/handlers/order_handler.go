@@ -112,3 +112,12 @@ func (h *OrderHandler) ListRestaurantOrders(c *gin.Context) {
     if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
     utils.SuccessResponse(c, http.StatusOK, "Orders", list)
 }
+
+func (h *OrderHandler) ListCustomerOrders(c *gin.Context) {
+    userID, err := middleware.GetUserID(c)
+    if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
+    status := c.Query("status")
+    list, err := h.service.ListOrdersForCustomer(c.Request.Context(), userID, status)
+    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+    utils.SuccessResponse(c, http.StatusOK, "Orders", list)
+}

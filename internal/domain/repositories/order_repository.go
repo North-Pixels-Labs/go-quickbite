@@ -81,6 +81,16 @@ func (r *OrderRepository) ListByRestaurant(restaurantID uuid.UUID, status *strin
     return list, nil
 }
 
+func (r *OrderRepository) ListByCustomer(customerID uuid.UUID, status *string) ([]models.Order, error) {
+    var list []models.Order
+    q := r.db.Where("customer_id = ?", customerID)
+    if status != nil && *status != "" {
+        q = q.Where("status = ?", *status)
+    }
+    if err := q.Order("created_at DESC").Find(&list).Error; err != nil { return nil, err }
+    return list, nil
+}
+
 func (r *OrderRepository) ListOrderItems(orderID uuid.UUID) ([]models.OrderItem, error) {
     var items []models.OrderItem
     if err := r.db.Where("order_id = ?", orderID).Find(&items).Error; err != nil { return nil, err }
