@@ -10,6 +10,8 @@ type RiderRepository struct { db *gorm.DB }
 
 func NewRiderRepository(db *gorm.DB) *RiderRepository { return &RiderRepository{db: db} }
 
+func (r *RiderRepository) Create(rd *models.Rider) error { return r.db.Create(rd).Error }
+
 func (r *RiderRepository) FindByUserID(userID uuid.UUID) (*models.Rider, error) {
     var rd models.Rider
     if err := r.db.First(&rd, "user_id = ?", userID).Error; err != nil { return nil, err }
