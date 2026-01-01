@@ -187,6 +187,7 @@ func (r *Router) setupRestaurantRoutes(rg *gin.RouterGroup) {
 
 func (r *Router) setupOrderRoutes(rg *gin.RouterGroup) {
 	rg.POST("/orders", r.orderHandler.CreateOrder)
+	rg.GET("/orders", r.orderHandler.ListCustomerOrders)
 	rg.GET("/orders/:id", r.orderHandler.GetOrderDetail)
 	rg.PUT("/orders/:id/status", r.orderHandler.UpdateStatus)
 	rg.POST("/orders/:id/confirm-delivery/code", r.orderHandler.ConfirmDeliveryWithCode)

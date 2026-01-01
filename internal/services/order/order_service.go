@@ -378,6 +378,15 @@ func (s *OrderService) ListOrdersForRestaurant(ctx context.Context, actorID, res
     return s.orderRepo.ListByRestaurant(restaurantID, st)
 }
 
+func (s *OrderService) ListOrdersForCustomer(ctx context.Context, customerID uuid.UUID, status string) ([]models.Order, error) {
+    actor, err := s.userRepo.FindByID(customerID)
+    if err != nil { return nil, err }
+    if actor.UserType != models.UserTypeCustomer { return nil, fmt.Errorf("forbidden") }
+    var st *string
+    if status != "" { st = &status }
+    return s.orderRepo.ListByCustomer(customerID, st)
+}
+
 type OrderDetail struct {
     Order  *models.Order            `json:"order"`
     Items  []OrderDetailItem        `json:"items"`
