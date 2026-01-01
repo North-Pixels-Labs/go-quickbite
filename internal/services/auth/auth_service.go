@@ -27,6 +27,7 @@ var (
 type AuthService struct {
 	cfg              *config.Config
 	userRepo         *repositories.UserRepository
+	riderRepo        *repositories.RiderRepository
 	verifyRepo       *repositories.VerificationRepository
 	refreshTokenRepo *repositories.RefreshTokenRepository
 	blacklistRepo    *repositories.TokenBlacklistRepository
@@ -38,6 +39,7 @@ type AuthService struct {
 func NewAuthService(
 	cfg *config.Config,
 	userRepo *repositories.UserRepository,
+	riderRepo *repositories.RiderRepository,
 	verifyRepo *repositories.VerificationRepository,
 	refreshTokenRepo *repositories.RefreshTokenRepository,
 	blacklistRepo *repositories.TokenBlacklistRepository,
@@ -48,6 +50,7 @@ func NewAuthService(
 	return &AuthService{
 		cfg:              cfg,
 		userRepo:         userRepo,
+		riderRepo:        riderRepo,
 		verifyRepo:       verifyRepo,
 		refreshTokenRepo: refreshTokenRepo,
 		blacklistRepo:    blacklistRepo,
@@ -68,12 +71,12 @@ type RegisterRequest struct {
     Preferences *string      `json:"preferences,omitempty"`
     Location    *struct {
         Label        *string  `json:"label,omitempty"`
-        AddressLine1 string   `json:"address_line_1" binding:"required_without=Latitude,Longitude"`
+        AddressLine1 string   `json:"address_line_1" binding:"required_without=Latitude Longitude"`
         AddressLine2 *string  `json:"address_line_2,omitempty"`
         Landmark     *string  `json:"landmark,omitempty"`
         Area         *string  `json:"area,omitempty"`
-        City         string   `json:"city" binding:"required_without=Latitude,Longitude"`
-        Region       string   `json:"region" binding:"required_without=Latitude,Longitude"`
+        City         string   `json:"city" binding:"required_without=Latitude Longitude"`
+        Region       string   `json:"region" binding:"required_without=Latitude Longitude"`
         Latitude     *float64 `json:"latitude,omitempty"`
         Longitude    *float64 `json:"longitude,omitempty"`
         IsDefault    bool     `json:"is_default"`
@@ -290,6 +293,18 @@ func (s *AuthService) Register(ctx context.Context, req *RegisterRequest) (*mode
 	if err := s.userRepo.Create(user); err != nil {
 		return nil, nil, fmt.Errorf("failed to create user: %w", err)
 	}
+
+    // Create rider record if user type is rider
+    if req.UserType == models.UserTypeRider {
+        rider := &models.Rider{
+            UserID:            user.ID,
+            VehicleType:       "motorcycle", // Default vehicle type
+            VerificationStatus: "pending",
+        }
+        if err := s.riderRepo.Create(rider); err != nil {
+            return nil, nil, fmt.Errorf("failed to create rider record: %w", err)
+        }
+    }
 
     // Create user profile
     profile := &models.UserProfile{

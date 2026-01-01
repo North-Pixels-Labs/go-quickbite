@@ -3,7 +3,6 @@ package handlers
 import (
     "net/http"
     "github.com/North-Pixels-Labs/quick-bite/internal/api/middleware"
-    "github.com/North-Pixels-Labs/quick-bite/internal/domain/models"
     rsvc "github.com/North-Pixels-Labs/quick-bite/internal/services/rider"
     "github.com/North-Pixels-Labs/quick-bite/internal/utils"
     "github.com/gin-gonic/gin"
@@ -56,10 +55,40 @@ func (h *RiderHandler) UpdateLocation(c *gin.Context) {
 func (h *RiderHandler) AddDocument(c *gin.Context) {
     uid, err := middleware.GetUserID(c)
     if err != nil { utils.ErrorResponse(c, http.StatusUnauthorized, "Unauthorized"); return }
-    var doc models.RiderDocument
-    if bindErr := c.ShouldBindJSON(&doc); bindErr != nil { utils.ErrorResponse(c, http.StatusBadRequest, bindErr.Error()); return }
-    d, err := h.service.AddDocument(c.Request.Context(), uid, &doc)
-    if err != nil { utils.ErrorResponse(c, http.StatusBadRequest, err.Error()); return }
+
+    // Parse multipart form
+    documentType := c.PostForm("document_type")
+    if documentType == "" {
+        utils.ErrorResponse(c, http.StatusBadRequest, "document_type is required")
+        return
+    }
+
+    file, err := c.FormFile("file")
+    if err != nil {
+        utils.ErrorResponse(c, http.StatusBadRequest, "file is required")
+        return
+    }
+
+    // Validate document type
+    validTypes := []string{"id_card", "drivers_license", "vehicle_registration", "vehicle_insurance", "background_check", "medical_certificate"}
+    isValid := false
+    for _, t := range validTypes {
+        if documentType == t {
+            isValid = true
+            break
+        }
+    }
+    if !isValid {
+        utils.ErrorResponse(c, http.StatusBadRequest, "invalid document_type")
+        return
+    }
+
+    // Save file (this will be implemented in the service)
+    d, err := h.service.AddDocument(c.Request.Context(), uid, documentType, file)
+    if err != nil {
+        utils.ErrorResponse(c, http.StatusBadRequest, err.Error())
+        return
+    }
     utils.SuccessResponse(c, http.StatusCreated, "Document added", d)
 }
 

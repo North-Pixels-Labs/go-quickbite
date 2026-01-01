@@ -47,6 +47,27 @@ func (s *UploadService) SaveImage(file *multipart.FileHeader) (string, error) {
     return "/uploads/" + name, nil
 }
 
+func (s *UploadService) SaveDocument(file *multipart.FileHeader) (string, error) {
+    if file.Size > s.cfg.Upload.MaxSize {
+        return "", fmt.Errorf("file too large")
+    }
+    ext := strings.ToLower(filepath.Ext(file.Filename))
+    switch ext {
+    case ".jpg", ".jpeg", ".png", ".pdf":
+    default:
+        return "", fmt.Errorf("unsupported file type")
+    }
+    if err := os.MkdirAll(s.cfg.Upload.Path, 0755); err != nil {
+        return "", err
+    }
+    name := uuid.New().String() + ext
+    dst := filepath.Join(s.cfg.Upload.Path, name)
+    if err := saveUploadedFile(file, dst); err != nil {
+        return "", err
+    }
+    return "/uploads/" + name, nil
+}
+
 func saveUploadedFile(fh *multipart.FileHeader, dst string) error {
     src, err := fh.Open()
     if err != nil { return err }
